@@ -51,8 +51,8 @@ class TimeSpan:
     def overlap_minutes(self, start: int, end: int) -> int:
         return max(0, min(self.end, end) - max(self.start, start))
 
-    def clip(self, lo: int, hi: int) -> TimeSpan | None:
-        start, end = max(self.start, lo), min(self.end, hi)
+    def clip(self, lower_bound: int, upper_bound: int) -> TimeSpan | None:
+        start, end = max(self.start, lower_bound), min(self.end, upper_bound)
         return TimeSpan(start, end) if end > start else None
 
 

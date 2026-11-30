@@ -20,7 +20,7 @@ from filling.domain.model import Campaign, CampaignsByLine, Week
 
 MIN_CAMPAIGN_MINUTES = 30
 STAGE2_MAX_SECONDS = 4.0
-# Stage 1 minimizes changeovers; the rest of the budget is left for the balance pass.
+# Stage 1 has to prove the changeover bound, so it keeps 75% of the time limit.
 STAGE1_BUDGET_SHARE = 0.75
 # A shorter slice cannot return a useful incumbent, so the ladder stops and the heuristic takes over.
 MIN_SEARCH_SECONDS = 0.05

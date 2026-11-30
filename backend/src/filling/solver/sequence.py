@@ -9,7 +9,7 @@ from itertools import pairwise
 
 from filling.domain.model import Week
 
-# Held-Karp is exact through this many products; past it the bitset is slower than nearest neighbour.
+# 2^11 states still finish quickly. Past 11 products the bitset loses to nearest neighbour plus 2-opt.
 EXACT_ORDER_MAX_PRODUCTS = 11
 # Larger than any changeover total, so an unfinished path never beats a complete one.
 IMPOSSIBLE_PATH_COST = 10**9

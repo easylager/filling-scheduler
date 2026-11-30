@@ -43,8 +43,8 @@ class _State:
 
 
 @dataclass
-class _LineCursor:
-    """What the walk down one line has already accepted.
+class _LineTimeline:
+    """One line's timeline while the validator walks its slots.
 
     That is the last slot, the last product, and a changeover still waiting for the next run.
     """
@@ -90,52 +90,52 @@ def _check(week: Week, slots: Mapping[str, Sequence[Slot]]) -> _State:
             state.errors.append(f"duplicate line {line}")
             continue
         lines_already_checked.add(line)
-        line_progress = _LineCursor(line=line)
+        line_timeline = _LineTimeline(line=line)
         for index, slot in enumerate(line_slots):
-            _check_slot(week, line_progress, index, slot, state)
-        if line_progress.changeover_before_next_run is not None:
+            _check_slot(week, line_timeline, index, slot, state)
+        if line_timeline.changeover_before_next_run is not None:
             state.errors.append(f"{line} trailing changeover")
         # Two visits of the same product with something else between them is A-B-A.
         # A lunch between the same product is one run.
-        for product, visits in Counter(line_progress.product_runs).items():
+        for product, visits in Counter(line_timeline.product_runs).items():
             if visits > 1:
                 state.fragmentation += visits - 1
                 state.errors.append(f"{line}: product {product} appears in two non-adjacent runs")
-        state.line_hours[line] = line_progress.production_minutes / 60
+        state.line_hours[line] = line_timeline.production_minutes / 60
     for product in week.products:
         if state.produced[product] != week.demand[product]:
             state.errors.append(f"{product} produced {state.produced[product]} != demand {week.demand[product]}")
     return state
 
 
-def _check_slot(week: Week, line_progress: _LineCursor, index: int, slot: Slot, state: _State) -> None:
+def _check_slot(week: Week, line_timeline: _LineTimeline, index: int, slot: Slot, state: _State) -> None:
     """Reject a slot that ends before it starts, leaves the horizon, or overlaps the previous one."""
-    line = line_progress.line
+    line = line_timeline.line
     if slot.end <= slot.start:
         state.errors.append(f"{line}#{index} non-positive duration")
     if slot.start < 0 or slot.end > week.horizon_minutes:
         state.errors.append(f"{line}#{index} outside horizon")
-    if line_progress.previous_slot_end_minute is not None and slot.start < line_progress.previous_slot_end_minute:
+    if line_timeline.previous_slot_end_minute is not None and slot.start < line_timeline.previous_slot_end_minute:
         state.errors.append(f"{line}#{index} overlap/out of order")
-    line_progress.previous_slot_end_minute = slot.end
+    line_timeline.previous_slot_end_minute = slot.end
     match slot:
         case Production():
-            _check_production(week, line_progress, index, slot, state)
+            _check_production(week, line_timeline, index, slot, state)
         case Changeover():
-            _check_changeover(week, line_progress, index, slot, state)
+            _check_changeover(week, line_timeline, index, slot, state)
         case _ as unreachable:
             assert_never(unreachable)
 
 
 def _check_production(
     week: Week,
-    line_progress: _LineCursor,
+    line_timeline: _LineTimeline,
     index: int,
     slot: Production,
     state: _State,
 ) -> None:
     """A production slot must be eligible, sit inside working time, and not outrun the line's speed."""
-    line = line_progress.line
+    line = line_timeline.line
     plant_line = week.line(line)
     if not plant_line.can_make(slot.product):
         state.errors.append(f"{line}#{index} {slot.product} not eligible")
@@ -148,29 +148,29 @@ def _check_production(
     if slot.quantity <= 0 or slot.quantity > plant_line.units_made_in(slot.product, minutes):
         state.errors.append(f"{line}#{index} capacity exceeded {slot.quantity} in {minutes}min")
 
-    _check_changeover_pairing(week, line_progress, index, slot.product, state)
+    _check_changeover_pairing(week, line_timeline, index, slot.product, state)
 
-    if not line_progress.product_runs or line_progress.product_runs[-1] != slot.product:
-        line_progress.product_runs.append(slot.product)
+    if not line_timeline.product_runs or line_timeline.product_runs[-1] != slot.product:
+        line_timeline.product_runs.append(slot.product)
     state.produced[slot.product] += slot.quantity
     state.lines_of[slot.product].add(line)
     state.finish_minute[line] = slot.end
-    line_progress.previous_product = slot.product
-    line_progress.changeover_before_next_run = None
-    line_progress.production_minutes += minutes
+    line_timeline.previous_product = slot.product
+    line_timeline.changeover_before_next_run = None
+    line_timeline.production_minutes += minutes
 
 
 def _check_changeover_pairing(
     week: Week,
-    line_progress: _LineCursor,
+    line_timeline: _LineTimeline,
     index: int,
     product: str,
     state: _State,
 ) -> None:
     """The changeover sitting in front of this run must be exactly the one the matrix requires."""
-    line = line_progress.line
-    previous_product = line_progress.previous_product
-    waiting_changeover = line_progress.changeover_before_next_run
+    line = line_timeline.line
+    previous_product = line_timeline.previous_product
+    waiting_changeover = line_timeline.changeover_before_next_run
     if previous_product is not None and previous_product != product:
         minutes_required = week.changeover_minutes(previous_product, product)
         if minutes_required == 0:
@@ -186,16 +186,16 @@ def _check_changeover_pairing(
 
 def _check_changeover(
     week: Week,
-    line_progress: _LineCursor,
+    line_timeline: _LineTimeline,
     index: int,
     slot: Changeover,
     state: _State,
 ) -> None:
     """A changeover must name the previous product, last exactly as long as the matrix, and sit in an allowed window."""
-    line = line_progress.line
-    if line_progress.changeover_before_next_run is not None:
+    line = line_timeline.line
+    if line_timeline.changeover_before_next_run is not None:
         state.errors.append(f"{line}#{index} double changeover")
-    if line_progress.previous_product != slot.from_product:
+    if line_timeline.previous_product != slot.from_product:
         state.errors.append(f"{line}#{index} changeover fromProduct != previous product")
     try:
         minutes_on_matrix = week.changeover_minutes(slot.from_product, slot.to_product)
@@ -213,7 +213,7 @@ def _check_changeover(
         state.errors.append(f"{line}#{index} changeover in non-allowed window (e.g. Sunday)")
     state.changeover_minutes += slot.duration_minutes
     state.changeover_count += 1
-    line_progress.changeover_before_next_run = slot
+    line_timeline.changeover_before_next_run = slot
 
 
 def _parse_document(

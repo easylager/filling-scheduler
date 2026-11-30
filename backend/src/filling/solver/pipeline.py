@@ -17,10 +17,13 @@ from filling.validation.validate import validate_schedule
 TIME_LIMIT_SECONDS = 30.0
 # Optimistic capacity still cannot fit: production fills every working minute and
 # changeovers already spill into breaks and shift gaps.
-PROVED = "CP-SAT proved infeasible: demand + changeovers exceed line capacity even if changeovers use breaks/gaps"
-# Held back so a campaign can still land when the packer has to step around a break.
-SLACK_ONE_PERCENT = 0.01
-SLACK_THREE_PERCENT = 0.03
+PROVED_OVER_CAPACITY = (
+    "CP-SAT proved infeasible: demand + changeovers exceed line capacity even if changeovers use breaks/gaps"
+)
+# Hold back 1% of working time so the packer can step a campaign around a break.
+CAPACITY_SLACK_FRACTION_1_PERCENT = 0.01
+# Widen that hold-back to 3% when 1% still does not land on the calendar.
+CAPACITY_SLACK_FRACTION_3_PERCENT = 0.03
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,8 +45,8 @@ def _ladder(min_campaign_minutes: int) -> tuple[Attempt, ...]:
     return (
         Attempt("conservative", 0.0, False, min_campaign_minutes),
         Attempt("optimistic", 0.0, True, min_campaign_minutes),
-        Attempt("slack-1%", SLACK_ONE_PERCENT, False, min_campaign_minutes),
-        Attempt("slack-3%", SLACK_THREE_PERCENT, False, min_campaign_minutes),
+        Attempt("slack-1%", CAPACITY_SLACK_FRACTION_1_PERCENT, False, min_campaign_minutes),
+        Attempt("slack-3%", CAPACITY_SLACK_FRACTION_3_PERCENT, False, min_campaign_minutes),
     )
 
 
@@ -113,7 +116,7 @@ def assign_with_capacity_ladder(week: Week, deadline: float, started: float) -> 
         if solved is not None:
             return _LadderResult(solved, last_error)
         if proved_impossible and min_campaign_minutes == 0:
-            raise InfeasibleError(PROVED)
+            raise InfeasibleError(PROVED_OVER_CAPACITY)
     return _LadderResult(None, last_error)
 
 
