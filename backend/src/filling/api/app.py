@@ -34,6 +34,7 @@ from filling.domain.model import Week, schedule_id, to_document
 from filling.solver.pipeline import PlannedWeek, plan_week
 from filling.validation.validate import validate
 
+# Same file uploaded again should not pay for another solve. 32 plans fit a session in one process.
 CACHE_MAX_ENTRIES = 32
 
 logger = logging.getLogger("filling.api")
@@ -95,7 +96,7 @@ def create_app(
     """
     app = FastAPI(title="Filling schedule")
     _configure_solve_log()
-    solve_permits = max(1, max_concurrent_solves or int(os.environ.get("FILLING_MAX_CONCURRENT_SOLVES", "2")))
+    solve_permits = _concurrent_solve_limit(max_concurrent_solves)
     semaphore = asyncio.Semaphore(solve_permits)
     cache = _ScheduleCache(cache_size)
 
@@ -168,6 +169,14 @@ def _response(week: Week, planned_week: PlannedWeek) -> PlanResponse:
     """
     document = to_document(week, planned_week.slots, schedule_id(week))
     return PlanResponse.model_validate({"schedule": document, "report": planned_week.report})
+
+
+def _concurrent_solve_limit(override: int | None) -> int:
+    """How many solves may run at once. `MAX_CONCURRENT_SOLVES` overrides the default of 2."""
+    if override is not None:
+        return max(1, override)
+    # Two cores can each take a solve. Past that the handler returns 503.
+    return max(1, int(os.environ.get("MAX_CONCURRENT_SOLVES", "2")))
 
 
 def _log_solve(request: Request, status: int, started: float, solver_status: str) -> None:

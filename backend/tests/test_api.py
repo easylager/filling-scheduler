@@ -40,6 +40,14 @@ def test_health() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_max_concurrent_solves_reads_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MAX_CONCURRENT_SOLVES", raising=False)
+    assert api_module._concurrent_solve_limit(None) == 2
+    monkeypatch.setenv("MAX_CONCURRENT_SOLVES", "5")
+    assert api_module._concurrent_solve_limit(None) == 5
+    assert api_module._concurrent_solve_limit(1) == 1
+
+
 def test_schedule_logs_one_plain_line(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.INFO, logger="filling.api"):
         response = client.post("/api/schedule", json=_sample())
