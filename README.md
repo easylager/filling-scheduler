@@ -10,7 +10,7 @@ This scheduler places one week of campaigns on parallel filling lines. On the sa
 docker compose up --build
 ```
 
-Open [localhost](http://localhost:8080/), click Load sample or drop the JSON.
+Open [http://localhost:8080](http://localhost:8080), click Load sample or drop a JSON file.
 
 ```bash
 cd backend
@@ -24,7 +24,7 @@ npm ci
 npm run dev
 ```
 
-http://127.0.0.1:5173
+The dev server is at http://127.0.0.1:5173.
 
 ```bash
 cd backend && uv run pytest -m "not slow"
@@ -67,21 +67,34 @@ flowchart LR
 
 ## Trade-offs and limits
 
-I left out a database, a queue, and a chart library. The reported solve time is 0.37 seconds, under the 30 second limit, and a plan does not have to outlive the process. The page draws the Gantt, because the bars have to follow shifts, breaks, and closed days.
-
-The search uses one worker and seed 1, so two solves on this machine produced the same schedule. The same seed on Linux and on macOS can still pick different assignments that share those numbers. 60 products on 20 lines took 4.74 seconds, 80 on 25 took 4.96 seconds, and 100 on 30 took 6.56 seconds. Each of those runs proved the changeover total, status OPTIMAL, and stopped the balance pass at FEASIBLE, with a zero gap.
+The search uses one worker and seed 1, so one OR-Tools build repeats the same assignment on one platform. On Linux x86 and macOS arm64 the solver can choose different optimal assignments with the same numbers. 60 products on 20 lines took 4.74 seconds, 80 on 25 took 4.96 seconds, and 100 on 30 took 6.56 seconds. Each of those runs proved the changeover total. Status was OPTIMAL, the balance pass stopped at FEASIBLE, and the gap was zero.
 
 Cancel interrupts the HTTP request, but the solve on the server keeps running until the 30 second limit. In production I would stop the solver with `StopSearch` when the client cancels. That call is not wired up, because the search sits in a worker thread and the browser abort never reaches it.
 
+## Decisions
+
+| Chosen | Rejected, and why |
+| --- | --- |
+| CP-SAT. It is exact and it proves the bound. | A greedy heuristic as the main solver. On the sample it costs 300 minutes against a proved 210. It stays as the fallback and the baseline. |
+| A two-stage solve. Changeovers and splits come first, then balance under those caps. | One weighted objective. Weights let the goals trade against each other. |
+| The model excludes A-B-A with AddCircuit. | Catching A-B-A only in validation. |
+| An independent validator on every response, and on POST /api/validate. | Trusting the solver output. |
+| Time is stored as UTC minutes. The output is rendered in the input time zone. | Local times inside the solver. A daylight-saving change would stretch or shrink a shift. |
+| An in-memory LRU cache for identical inputs. On one platform the solve is deterministic, so a cached plan is the plan a new solve would return. | Redis. There is one process, and nothing to share. |
+| At most MAX_CONCURRENT_SOLVES solves at once. Further requests get 503. CP-SAT releases the GIL, so those solves run in parallel on separate cores. | Unbounded threads. Every request slows down with the others. A task queue such as Celery. It is overkill when a solve takes under a second, or a few seconds. |
+| A request-response API. The input is the body. | A database, a job queue, and polling. There is no state to keep between requests. |
+| A hand-drawn Gantt in CSS. | A chart library. It would add weight for a dozen bars. |
+| One plain log line per solve. | Request ids and JSON logs. Those are useful when many services share a log collector. |
+
 ## How it is verified
 
-The backend suite is 68 tests, 3 of them marked slow. The frontend suite is 10 tests. The golden test solves the sample and checks 210 minutes, a lower bound of 210, zero splits, zero fragmentation, and a validator with no errors. One property test draws 12 small weeks. Each must validate, or the solver must say why it cannot.
+The backend suite is 69 tests, 3 of them marked slow. The frontend suite is 10 tests. The golden test solves the sample and checks 210 minutes, a lower bound of 210, zero splits, zero fragmentation, and a validator with no errors. One property test draws 12 small weeks. Each must validate, or the solver must say why it cannot.
 
-The stress set has 26 weeks. Nineteen finish with status OPTIMAL and a zero gap. The slowest of those took 1.92 seconds. Four are refused. The three large weeks above are accepted as OPTIMAL or FEASIBLE when the gap is 0 and the validator is clean. The pipeline runs that validator before it returns a plan. `POST /api/validate` runs the same check and does not search.
+The stress set has 26 weeks. Nineteen finish with status OPTIMAL and a zero gap. The slowest of those took 1.92 seconds. Four are refused. The three large weeks above are accepted when the gap is zero and the validator is clean. Their status is OPTIMAL or FEASIBLE.
 
 ## How I worked
 
-I defined the model, the objectives, the assumptions, and the checks. An AI coding agent wrote the code. I verified each step with the tests and with the validator.
+I defined the model, the objectives, the assumptions, and the checks. I wrote it with an AI coding agent and reviewed every change with the tests and the validator.
 
 ## If this went to production
 
@@ -92,7 +105,7 @@ I defined the model, the objectives, the assumptions, and the checks. An AI codi
 
 ## API
 
-`POST /api/schedule` takes the assignment file and returns `schedule` and `report`. `POST /api/validate` takes that file plus a schedule and returns `ok`, `errors`, and `metrics`. The sample file is `examples/filling_only_20_product_assignment_input.json`. The response has 13 lines and 53 slots. Below is the first slot on L1, and the proof fields from that call.
+`POST /api/schedule` takes the assignment file and returns `schedule` and `report`. `POST /api/validate` takes that file plus a schedule and returns `ok`, `errors`, and `metrics`. It checks the slots and does not search. The sample file is `examples/filling_only_20_product_assignment_input.json`. The response has 13 lines and 53 slots. Below is the first slot on L1, and the proof fields from that call.
 
 ```json
 {
@@ -129,7 +142,5 @@ I defined the model, the objectives, the assumptions, and the checks. An AI codi
   }
 }
 ```
-
-`POST /api/validate` on that schedule returned `{"ok": true, "errors": []}`.
 
 Decision records are in [docs/adr](docs/adr/).
