@@ -19,8 +19,8 @@ from filling.domain.model import Changeover, Production, Slot, Week
 
 class ValidationMetrics(TypedDict):
     changeover_minutes: int
-    changeovers: int
-    splits: int
+    changeover_count: int
+    products_split_across_multiple_lines: int
     fragmentation: int
     line_hours: dict[str, float]
     max_line_hours: float
@@ -345,8 +345,8 @@ def _metrics(week: Week, state: _State) -> ValidationMetrics:
     line_hours = {line: round(hours, 2) for line, hours in state.line_hours.items()}
     return {
         "changeover_minutes": state.changeover_minutes,
-        "changeovers": state.changeover_count,
-        "splits": products_split_across_lines,
+        "changeover_count": state.changeover_count,
+        "products_split_across_multiple_lines": products_split_across_lines,
         "fragmentation": state.fragmentation,
         "line_hours": line_hours,
         "max_line_hours": round(max(line_hours.values()), 2) if line_hours else 0.0,
@@ -359,8 +359,8 @@ def _empty_metrics() -> ValidationMetrics:
     """Zeros returned when the uploaded document cannot be parsed far enough to measure a schedule."""
     return {
         "changeover_minutes": 0,
-        "changeovers": 0,
-        "splits": 0,
+        "changeover_count": 0,
+        "products_split_across_multiple_lines": 0,
         "fragmentation": 0,
         "line_hours": {},
         "max_line_hours": 0.0,

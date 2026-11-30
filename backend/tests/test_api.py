@@ -35,8 +35,12 @@ def test_openapi_publishes_the_schedule_response() -> None:
     metrics = schemas["ValidateMetrics"]["properties"]
     assert "lineHours" in metrics
     assert "maxLineHours" in metrics
+    assert "changeoverCount" in metrics
+    assert "productsSplitAcrossMultipleLines" in metrics
     assert "line_hours" not in metrics
     assert "max_line_hours" not in metrics
+    assert "changeovers" not in metrics
+    assert "splits" not in metrics
 
 
 def test_health() -> None:
@@ -167,7 +171,10 @@ def test_validate_flags_a_dropped_changeover() -> None:
     assert body["ok"] is False
     metrics = body["metrics"]
     assert "lineHours" in metrics
-    assert "line_hours" not in metrics
+    assert "changeoverCount" in metrics
+    assert "productsSplitAcrossMultipleLines" in metrics
+    assert "changeovers" not in metrics
+    assert "splits" not in metrics
     assert all(hours == round(hours, 2) for hours in metrics["lineHours"].values())
 
 

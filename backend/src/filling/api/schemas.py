@@ -118,8 +118,8 @@ class PlanResponse(CamelModel):
 
 class ValidateMetrics(CamelModel):
     changeover_minutes: int
-    changeovers: int
-    splits: int
+    changeover_count: int
+    products_split_across_multiple_lines: int
     fragmentation: int
     line_hours: dict[str, float]
     max_line_hours: float

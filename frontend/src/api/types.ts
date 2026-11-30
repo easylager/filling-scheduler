@@ -326,10 +326,10 @@ export interface components {
         ValidateMetrics: {
             /** Changeoverminutes */
             changeoverMinutes: number;
-            /** Changeovers */
-            changeovers: number;
-            /** Splits */
-            splits: number;
+            /** Changeovercount */
+            changeoverCount: number;
+            /** Productssplitacrossmultiplelines */
+            productsSplitAcrossMultipleLines: number;
             /** Fragmentation */
             fragmentation: number;
             /** Linehours */

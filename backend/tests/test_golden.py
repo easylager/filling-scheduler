@@ -35,7 +35,7 @@ def test_heuristic_on_the_sample_costs_300() -> None:
     errors, metrics = validate(week, document)
     assert errors == []
     assert metrics["changeover_minutes"] == 300
-    assert metrics["splits"] == 0
+    assert metrics["products_split_across_multiple_lines"] == 0
     report = summarize_schedule(
         week,
         slots,

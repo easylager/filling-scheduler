@@ -21,9 +21,9 @@ PROVED_OVER_CAPACITY = (
     "CP-SAT proved infeasible: demand + changeovers exceed line capacity even if changeovers use breaks/gaps"
 )
 # Hold back 1% of working time so the packer can step a campaign around a break.
-CAPACITY_SLACK_FRACTION_1_PERCENT = 0.01
-# Widen that hold-back to 3% when 1% still does not land on the calendar.
-CAPACITY_SLACK_FRACTION_3_PERCENT = 0.03
+CAPACITY_SLACK_FOR_PACKER_BREAK = 0.01
+# Widen that hold-back to 3% when the first slack still does not land on the calendar.
+CAPACITY_SLACK_FOR_RETRY = 0.03
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,8 +45,8 @@ def _ladder(min_campaign_minutes: int) -> tuple[Attempt, ...]:
     return (
         Attempt("conservative", 0.0, False, min_campaign_minutes),
         Attempt("optimistic", 0.0, True, min_campaign_minutes),
-        Attempt("slack-1%", CAPACITY_SLACK_FRACTION_1_PERCENT, False, min_campaign_minutes),
-        Attempt("slack-3%", CAPACITY_SLACK_FRACTION_3_PERCENT, False, min_campaign_minutes),
+        Attempt("slack-1%", CAPACITY_SLACK_FOR_PACKER_BREAK, False, min_campaign_minutes),
+        Attempt("slack-3%", CAPACITY_SLACK_FOR_RETRY, False, min_campaign_minutes),
     )
 
 

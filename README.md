@@ -1,6 +1,6 @@
 # Filling line scheduler
 
-This scheduler places one week of campaigns on parallel filling lines. On the sample, 20 products and 13 lines, the search returns **210 minutes** of changeover and a **proved lower bound of 210**. No product is split across lines, and no line returns to a product it already ran. The reported solve time is 0.37 seconds.
+This scheduler places one week of campaigns on parallel filling lines. On the sample, 20 products and 13 lines, the search returns **210 minutes** of changeover and a **proved lower bound of 210**. No product is split across lines, and no line returns to a product it already ran. The solve takes about 0.4 seconds.
 
 ![Gantt of the sample from Monday 17 August 08:30 to Tuesday 18 August 09:31, Asia/Bangkok](docs/img/gantt.png)
 
@@ -33,7 +33,9 @@ cd frontend && npm test
 
 ## The problem
 
-The input is a horizon, demand in units, the lines that may run each product and their rates, the shifts and breaks, and a matrix of changeover minutes. The output is slots on each line in the file's time zone, and a slot is a campaign or a changeover. Changeover minutes come first, then fewer lines per product, then an unfragmented run. A line may visit a product only once, so it cannot leave that product and come back. One extra changeover minute outweighs every split. If two plans still tie, the search prefers the smaller busiest line, and that choice may not add a changeover minute.
+The input is a horizon, demand in units, the lines that may run each product and their rates, the shifts and breaks, and a matrix of changeover minutes. The output is slots on each line in the file's time zone, and a slot is a campaign or a changeover.
+
+Changeover minutes come first, then fewer lines per product, then an unfragmented run. A line may visit a product only once, so it cannot leave that product and come back. One extra changeover minute outweighs every split. If two plans still tie, the search prefers the smaller busiest line, and that choice may not add a changeover minute.
 
 ## Why 210 is optimal
 
