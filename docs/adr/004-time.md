@@ -10,4 +10,4 @@ I store each instant as whole minutes from the horizon start, computed in UTC. E
 
 ## Consequences
 
-A week that crosses the clock change shows both offsets, because each timestamp takes the offset at that instant. A shift that misses the change keeps the same length on every day of the horizon. The shift that contains the repeated hour lasts sixty minutes longer, which is the real elapsed time.
+On c4_edge_berlin_dst the slots carry both +02:00 and +01:00, and the plan ends at 2026-10-26T02:13:00+01:00. The working piece that contains the fallback runs from 2026-10-25T01:30:00+02:00 to 2026-10-25T07:00:00+01:00 and lasts 390 minutes, the usual 330 plus the repeated hour. Pieces that miss the change stay 240 or 330 minutes long, which I counted from the working pieces, not from the local clock labels.

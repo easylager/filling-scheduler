@@ -2,7 +2,7 @@
 
 ## Context
 
-CP-SAT is the search that proves the changeover bound. A week still needs an assignment when that search returns nothing that packs onto the calendar, and I keep the greedy plan as the baseline the search has to beat.
+A week still needs an assignment when CP-SAT returns nothing that packs onto the calendar. I keep the greedy plan as a baseline the search has to beat.
 
 ## Decision
 
@@ -10,4 +10,4 @@ The heuristic runs when the time budget is exhausted, when stage 1 returned no s
 
 ## Consequences
 
-On the sample the heuristic costs 300 changeover minutes against the proved 210. The gap between those two numbers is why the heuristic stays the fallback and the baseline, not the solver I trust for the bound.
+On the sample it costs 300 minutes against the proved 210. On c5_large_100x30 it costs 2220 against a proved 2100. It refuses c2_highload_5_93 at 473440 units of P and c2_highload_6_95 at 470592 units of F, while CP-SAT solves those weeks at 270 and 180 minutes with a zero gap.
