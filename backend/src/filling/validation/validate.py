@@ -342,13 +342,14 @@ def _metrics(week: Week, state: _State) -> ValidationMetrics:
     """Numbers the API returns alongside the errors: changeovers, splits, hours, and when the plan ends."""
     products_split_across_lines = sum(1 for product in week.products if len(state.lines_of[product]) > 1)
     plan_end_minute = max(state.finish_minute.values()) if state.finish_minute else None
+    line_hours = {line: round(hours, 2) for line, hours in state.line_hours.items()}
     return {
         "changeover_minutes": state.changeover_minutes,
         "changeovers": state.changeover_count,
         "splits": products_split_across_lines,
         "fragmentation": state.fragmentation,
-        "line_hours": state.line_hours,
-        "max_line_hours": max(state.line_hours.values()) if state.line_hours else 0.0,
+        "line_hours": line_hours,
+        "max_line_hours": round(max(line_hours.values()), 2) if line_hours else 0.0,
         "plan_end_minute": plan_end_minute,
         "plan_end": week.clock_time(plan_end_minute) if plan_end_minute is not None else None,
     }

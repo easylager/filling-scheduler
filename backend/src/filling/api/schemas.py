@@ -116,7 +116,7 @@ class PlanResponse(CamelModel):
     report: ScheduleReport
 
 
-class ValidateMetrics(StrictModel):
+class ValidateMetrics(CamelModel):
     changeover_minutes: int
     changeovers: int
     splits: int

@@ -32,6 +32,11 @@ def test_openapi_publishes_the_schedule_response() -> None:
     report = schemas["ScheduleReport"]["properties"]
     assert "changeoverMinutes" in report
     assert "changeover_minutes" not in report
+    metrics = schemas["ValidateMetrics"]["properties"]
+    assert "lineHours" in metrics
+    assert "maxLineHours" in metrics
+    assert "line_hours" not in metrics
+    assert "max_line_hours" not in metrics
 
 
 def test_health() -> None:
@@ -158,7 +163,12 @@ def test_validate_flags_a_dropped_changeover() -> None:
         line["slots"] = [slot for slot in line["slots"] if slot["type"] != "changeover"]
     response = client.post("/api/validate", json={"problem": payload, "schedule": schedule})
     assert response.status_code == 200
-    assert response.json()["ok"] is False
+    body = response.json()
+    assert body["ok"] is False
+    metrics = body["metrics"]
+    assert "lineHours" in metrics
+    assert "line_hours" not in metrics
+    assert all(hours == round(hours, 2) for hours in metrics["lineHours"].values())
 
 
 def test_validate_handles_malformed_schedule_without_500() -> None:

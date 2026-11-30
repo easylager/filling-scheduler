@@ -324,24 +324,24 @@ export interface components {
         };
         /** ValidateMetrics */
         ValidateMetrics: {
-            /** Changeover Minutes */
-            changeover_minutes: number;
+            /** Changeoverminutes */
+            changeoverMinutes: number;
             /** Changeovers */
             changeovers: number;
             /** Splits */
             splits: number;
             /** Fragmentation */
             fragmentation: number;
-            /** Line Hours */
-            line_hours: {
+            /** Linehours */
+            lineHours: {
                 [key: string]: number;
             };
-            /** Max Line Hours */
-            max_line_hours: number;
-            /** Plan End Minute */
-            plan_end_minute: number | null;
-            /** Plan End */
-            plan_end: string | null;
+            /** Maxlinehours */
+            maxLineHours: number;
+            /** Planendminute */
+            planEndMinute: number | null;
+            /** Planend */
+            planEnd: string | null;
         };
         /** ValidateResponse */
         ValidateResponse: {
