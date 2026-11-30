@@ -1,4 +1,4 @@
-# Request, cache, and a concurrency limit
+# Request, cache, and one log line
 
 ## Context
 
@@ -6,7 +6,7 @@ A plan does not have to outlive the process. On this run the sample returned in 
 
 ## Decision
 
-The API takes the input in the body and returns one response, with schedule as the assignment document and report carrying the solver status, the lower bound, and the hours on each line. I add a database when plans must be saved and compared, and a queue when solves regularly pass 30 seconds. An in-memory LRU cache holds 32 plans because the solve is deterministic on one platform, and at most 2 solves run at once, with 503 after that.
+The API takes the input in the body and returns one response, with schedule as the assignment document and report carrying the solver status, the lower bound, and the hours on each line. I add a database when plans must be saved and compared, and a queue when solves regularly pass 30 seconds. An in-memory LRU cache holds 32 plans because the solve is deterministic on one platform, at most 2 solves run at once with 503 after that, and uvicorn is started with --no-access-log so each solve writes one plain log line.
 
 ## Consequences
 

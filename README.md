@@ -15,7 +15,7 @@ Open [localhost](http://localhost:8080/), click Load sample or drop the JSON.
 ```bash
 cd backend
 uv sync --frozen --extra dev
-uv run uvicorn filling.api.app:app --app-dir src --port 8000
+uv run uvicorn filling.api.app:app --app-dir src --port 8000 --no-access-log
 ```
 
 ```bash

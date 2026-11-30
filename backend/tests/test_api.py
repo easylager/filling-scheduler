@@ -1,6 +1,7 @@
 import asyncio
 import copy
 import json
+import logging
 import threading
 import time
 from typing import Any
@@ -37,14 +38,21 @@ def test_health() -> None:
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
-    assert response.headers["cache-control"] == "no-store"
-    assert response.headers["x-request-id"]
 
 
-def test_request_id_is_echoed_when_valid() -> None:
-    response = client.get("/api/health", headers={"X-Request-ID": "trace-abc-123"})
+def test_schedule_logs_one_plain_line(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO, logger="filling.api"):
+        response = client.post("/api/schedule", json=_sample())
     assert response.status_code == 200
-    assert response.headers["x-request-id"] == "trace-abc-123"
+    lines = [record.message for record in caplog.records if record.name == "filling.api"]
+    assert len(lines) == 1
+    method, path, status, duration_ms, solver_status = lines[0].split()
+    assert method == "POST"
+    assert path == "/api/schedule"
+    assert status == "200"
+    assert duration_ms.endswith("ms")
+    assert float(duration_ms.removesuffix("ms")) >= 0
+    assert solver_status == response.json()["report"]["solverStatus"]
 
 
 def test_sample_schedule_matches_the_assignment_keys() -> None:

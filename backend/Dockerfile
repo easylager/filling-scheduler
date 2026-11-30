@@ -19,4 +19,4 @@ COPY examples/filling_only_20_product_assignment_input.json /examples/filling_on
 USER appuser
 EXPOSE 8000
 HEALTHCHECK --interval=5s --timeout=3s --retries=20 CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
-CMD ["python", "-m", "uvicorn", "filling.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "-m", "uvicorn", "filling.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

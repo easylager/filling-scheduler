@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
+import time
 from collections import OrderedDict
 from pathlib import Path
 
@@ -19,7 +21,6 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from filling.api.middleware import RequestContextMiddleware
 from filling.api.schemas import (
     AssignmentInput,
     HealthResponse,
@@ -34,6 +35,19 @@ from filling.solver.pipeline import PlannedWeek, plan_week
 from filling.validation.validate import validate
 
 CACHE_MAX_ENTRIES = 32
+
+logger = logging.getLogger("filling.api")
+
+
+def _configure_solve_log() -> None:
+    """One plain line per solve. Uvicorn is started with --no-access-log, so this line is the request log."""
+    if logger.handlers:
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
 
 
 class _ScheduleCache:
@@ -80,11 +94,10 @@ def create_app(
     and the description is not part of that key.
     """
     app = FastAPI(title="Filling schedule")
+    _configure_solve_log()
     solve_permits = max(1, max_concurrent_solves or int(os.environ.get("FILLING_MAX_CONCURRENT_SOLVES", "2")))
     semaphore = asyncio.Semaphore(solve_permits)
     cache = _ScheduleCache(cache_size)
-
-    app.add_middleware(RequestContextMiddleware)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(_request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -108,17 +121,19 @@ def create_app(
 
     @app.post("/api/schedule", response_model=PlanResponse)
     async def schedule(body: AssignmentInput, request: Request, response: Response) -> PlanResponse | JSONResponse:
+        started = time.perf_counter()
         week = week_from_input(body)
         fingerprint = week.fingerprint
         cached_plan = cache.get(fingerprint)
         if cached_plan is not None:
             response.headers["X-Cache"] = "HIT"
-            _record_log(request, cached_plan, cache_status="HIT")
+            _log_solve(request, 200, started, str(cached_plan.report["solverStatus"]))
             return _response(week, cached_plan)
 
         try:
             await asyncio.wait_for(semaphore.acquire(), timeout=acquire_timeout)
         except TimeoutError:
+            _log_solve(request, 503, started, "busy")
             return JSONResponse(
                 {"error": "solver is busy, try again shortly"},
                 status_code=503,
@@ -126,12 +141,15 @@ def create_app(
             )
         try:
             planned_week = await to_thread.run_sync(lambda: plan_week(week))
+        except InfeasibleError:
+            _log_solve(request, 422, started, "infeasible")
+            raise
         finally:
             semaphore.release()
 
         cache.put(fingerprint, planned_week)
         response.headers["X-Cache"] = "MISS"
-        _record_log(request, planned_week, cache_status="MISS")
+        _log_solve(request, 200, started, str(planned_week.report["solverStatus"]))
         return _response(week, planned_week)
 
     @app.post("/api/validate", response_model=ValidateResponse)
@@ -152,18 +170,10 @@ def _response(week: Week, planned_week: PlannedWeek) -> PlanResponse:
     return PlanResponse.model_validate({"schedule": document, "report": planned_week.report})
 
 
-def _record_log(request: Request, planned_week: PlannedWeek, *, cache_status: str) -> None:
-    """Attach solver fields to the access log. Missing middleware state leaves that line unchanged."""
-    log_fields = getattr(request.state, "log_extra", None)
-    if isinstance(log_fields, dict):
-        log_fields.update(
-            {
-                "cache": cache_status,
-                "solver_status": planned_week.report["solverStatus"],
-                "changeover_minutes": planned_week.report["changeoverMinutes"],
-                "capacity_mode": planned_week.report["capacityMode"],
-            }
-        )
+def _log_solve(request: Request, status: int, started: float, solver_status: str) -> None:
+    """method, path, status, duration, solver status. One line, not a JSON event."""
+    duration_ms = (time.perf_counter() - started) * 1000
+    logger.info("%s %s %s %.1fms %s", request.method, request.url.path, status, duration_ms, solver_status)
 
 
 app = create_app()
