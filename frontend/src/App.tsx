@@ -41,6 +41,12 @@ export function App() {
     setElapsed(0);
   }
 
+  function fail(message: string | ScheduleError) {
+    setPlan(null);
+    setSourceName(null);
+    setError(typeof message === "string" ? new ScheduleError(message) : message);
+  }
+
   async function run(input: unknown, label: string, controller: AbortController) {
     setBusy(true);
     setElapsed(0);
@@ -52,9 +58,7 @@ export function App() {
       setSourceName(label);
     } catch (caught) {
       if (isAbortError(caught) || controllerRef.current !== controller) return;
-      setPlan(null);
-      setSourceName(null);
-      setError(caught instanceof ScheduleError ? caught : new ScheduleError("could not reach the scheduler"));
+      fail(caught instanceof ScheduleError ? caught : "could not reach the scheduler");
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -83,18 +87,14 @@ export function App() {
       if (isAbortError(caught) || controllerRef.current !== controller) return;
       controllerRef.current = null;
       setBusy(false);
-      setPlan(null);
-      setSourceName(null);
-      setError(caught instanceof ScheduleError ? caught : new ScheduleError("sample file is unavailable"));
+      fail(caught instanceof ScheduleError ? caught : "sample file is unavailable");
     }
   }
 
   function takeFile(file: File | undefined) {
     if (!file || busy) return;
     if (file.size > MAX_FILE_BYTES) {
-      setPlan(null);
-      setSourceName(null);
-      setError(new ScheduleError("file is larger than the 2 MB limit"));
+      fail("file is larger than the 2 MB limit");
       return;
     }
     const controller = startController();
@@ -106,9 +106,7 @@ export function App() {
           parsed = JSON.parse(text) as unknown;
         } catch {
           controllerRef.current = null;
-          setPlan(null);
-          setSourceName(null);
-          setError(new ScheduleError("the file is not JSON"));
+          fail("the file is not JSON");
           return;
         }
         void run(parsed, file.name, controller);
@@ -116,9 +114,7 @@ export function App() {
       () => {
         if (controllerRef.current !== controller) return;
         controllerRef.current = null;
-        setPlan(null);
-        setSourceName(null);
-        setError(new ScheduleError("could not read the file"));
+        fail("could not read the file");
       },
     );
   }
