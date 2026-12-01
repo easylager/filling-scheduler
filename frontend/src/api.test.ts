@@ -12,8 +12,9 @@ describe("requestSchedule", () => {
       vi.fn().mockResolvedValue(
         new Response(
           JSON.stringify({
-            error: "invalid input",
-            details: [{ loc: ["body", "planningHorizon", "timeZone"], msg: "unknown IANA time zone" }],
+            error: "The file does not match the input format.",
+            code: "invalid_input",
+            details: [{ loc: ["planningHorizon", "timeZone"], msg: "unknown IANA time zone" }],
           }),
           { status: 422, headers: { "content-type": "application/json" } },
         ),
@@ -22,8 +23,8 @@ describe("requestSchedule", () => {
 
     await expect(requestSchedule({})).rejects.toMatchObject({
       name: "Error",
-      message: "invalid input",
-      details: [{ loc: ["body", "planningHorizon", "timeZone"], msg: "unknown IANA time zone" }],
+      message: "The file does not match the input format.",
+      details: [{ loc: ["planningHorizon", "timeZone"], msg: "unknown IANA time zone" }],
     });
   });
 

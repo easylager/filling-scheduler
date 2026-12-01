@@ -77,7 +77,7 @@ async function tryParseJson(response: Response): Promise<unknown> {
 
 function fallbackMessage(status: number, defaultMessage?: string): string {
   if (status === 413) return "file is larger than the 2 MB limit";
-  if (status === 503) return "solver is busy, try again shortly";
+  if (status === 503) return "The scheduler is busy. Try again in a few seconds.";
   if (status === 504) return "request timed out while solving";
   return defaultMessage ?? `request failed (${status})`;
 }

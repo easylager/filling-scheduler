@@ -202,7 +202,13 @@ export function App() {
               <ul>
                 {error.details.map((detail, index) => (
                   <li key={`${detail.loc.join(".")}-${index}`}>
-                    <code>{detail.loc.join(".")}</code>: {detail.msg}
+                    {detail.loc.length ? (
+                      <>
+                        <code>{detail.loc.join(".")}</code>: {detail.msg}
+                      </>
+                    ) : (
+                      detail.msg
+                    )}
                   </li>
                 ))}
               </ul>
@@ -213,7 +219,7 @@ export function App() {
         {plan ? (
           <>
             {plan.report.fallback ? (
-              <div className="alert alert-warn">Fallback solver used: {plan.report.fallback}.</div>
+              <div className="alert alert-warn">Backup heuristic used: {plan.report.fallback}.</div>
             ) : null}
             {plan.report.minCampaignRelaxed ? (
               <div className="alert alert-warn">

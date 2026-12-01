@@ -67,8 +67,7 @@ export function KpiStrip({ schedule, report }: { schedule: Schedule; report: Rep
           Max simultaneous CO: <strong>{report.maxSimultaneousChangeovers}</strong>
         </span>
         <span>
-          Solved in <strong>{report.solveSeconds}s</strong> ({report.capacityMode}
-          {report.solverStatusStage2 ? `, stage 2 ${report.solverStatusStage2}` : ""})
+          Solved in <strong>{report.solveSeconds}s</strong>
         </span>
       </div>
     </section>
