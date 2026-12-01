@@ -1,12 +1,5 @@
-"""Expand the recurring plant shift calendar into concrete horizon intervals.
-
-Production rules encoded here:
-- Filling runs only inside active shift time, never during breaks (e.g. lunch).
-- Changeovers may run during shifts, breaks, and daily shift gaps, but NOT
-  across multi-day plant shutdowns (such as Sunday).
-- All arithmetic uses whole UTC minutes from horizon start so DST transitions
-  shift the rendered clock offset without distorting durations.
-"""
+"""Expand the shift calendar into minute spans from the horizon start: working time, changeover windows, and the bands
+the UI draws."""
 
 from __future__ import annotations
 
@@ -120,7 +113,6 @@ def _expand_calendar(
     break_spans: list[TimeSpan] = []
     shift_windows: list[_ShiftWindow] = []
 
-    # Begin one calendar day early so an overnight shift started before `horizon_start` clips cleanly into the horizon.
     day = horizon_start.astimezone(time_zone).date() - timedelta(days=1)
     last_day = (horizon_start + timedelta(minutes=horizon_minutes)).astimezone(time_zone).date()
     while day <= last_day:
@@ -160,13 +152,8 @@ def _break_spans_for_shift(
     horizon_start: datetime,
     time_zone: ZoneInfo,
 ) -> list[TimeSpan]:
-    """Place each break on the date where it actually falls inside this shift.
-
-    A clock earlier than the shift start is not automatically "tomorrow". That rule
-    put an 08:00 lunch on the next day for a shift that starts at 08:30, so the
-    break never cut the shift. Tomorrow is used only when the break sits inside
-    the shift there, which is the overnight case (a 02:00 pause on a 20:30 shift).
-    """
+    """Place each break on the date where it falls inside this shift. The next date is used only for an overnight
+    shift."""
     break_spans: list[TimeSpan] = []
     for break_window in shift.breaks:
         break_spans.append(_break_span(day, shift_span, break_window, horizon_start, time_zone))
@@ -245,12 +232,8 @@ def _collect_changeover_windows(
     shift_windows: list[_ShiftWindow],
     horizon_minutes: int,
 ) -> tuple[list[TimeSpan], list[TimeSpan]]:
-    """Build windows where changeovers are permitted, plus the daily shift gaps between them.
-
-    Business rule: changeovers are allowed during any shift (including its breaks) and in
-    the short turnaround gap between consecutive working days, but NOT during multi-day
-    shutdowns (e.g. a Sunday plant closure where `(next_date - start_date).days > 1`).
-    """
+    """Changeover windows: every shift with its breaks, plus the gap to the next shift on the same or the next date.
+    A longer stop such as Sunday is not a window."""
     ordered = sorted(shift_windows)
     changeover_windows: list[TimeSpan] = []
     daily_gaps: list[TimeSpan] = []

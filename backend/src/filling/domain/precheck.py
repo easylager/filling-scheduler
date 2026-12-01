@@ -1,9 +1,4 @@
-"""Fast, explainable feasibility checks executed before launching the solver.
-
-Running these O(products x lines) checks upfront gives a planner an immediate,
-human-readable capacity deficit instead of waiting seconds for CP-SAT to return
-an opaque INFEASIBLE status.
-"""
+"""Capacity checks that run before the search and name the product that cannot fit."""
 
 from __future__ import annotations
 
