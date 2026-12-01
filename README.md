@@ -94,6 +94,14 @@ Cancel interrupts the HTTP request, but the solve on the server keeps running un
 | A hand-drawn Gantt in CSS. | A chart library. It would add weight for a dozen bars. |
 | One plain log line per solve. | Request ids and JSON logs. Those are useful when many services share a log collector. |
 
+## Why not alternatives
+
+- MIP or ILP. It is exact too, but the order on a line needs MTZ or big-M constraints against subtours. CP-SAT states the same rule directly with AddCircuit.
+- Metaheuristics: genetic algorithms, simulated annealing, tabu search, VNS, OR-Tools Routing. They find good plans but give no lower bound, so they cannot show that 210 is the minimum.
+- Brute force. The sample has about 1.2 * 10^11 line assignments before any order on a line, which is out of reach.
+- A dynamic program with Held-Karp. On one line it matches brute force. On the whole sample it also reached 210, but in about 160 seconds and only without splits. CP-SAT proves 210 in about 0.4 seconds.
+- The greedy heuristic. It costs 300 minutes against 210, so it runs only as the fallback when the search finds nothing.
+
 ## How it is verified
 
 The backend suite is 73 tests, 3 of them marked slow. The frontend suite is 10 tests. The golden test solves the sample and checks 210 minutes, a lower bound of 210, zero splits, zero fragmentation, and a validator with no errors. One property test draws 12 small weeks. Each must validate, or the solver must say why it cannot.
