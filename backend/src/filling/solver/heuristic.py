@@ -25,25 +25,16 @@ class LinePlan:
         return self._minutes_left
 
     def can_fit(self, product: str, quantity: int, incoming_changeover_minutes: int) -> bool:
-        """True when production plus the reserved incoming changeover still fits in the minutes left on this line."""
         minutes_for_campaign = self._line.minutes_to_make(product, quantity) + incoming_changeover_minutes
         return minutes_for_campaign <= self._minutes_left
 
     def units_that_fit(self, product: str, incoming_changeover_minutes: int) -> int:
-        """Units that fit after the incoming changeover is reserved.
-
-        Zero when that changeover alone uses the rest of the line.
-        """
         free_minutes = self._minutes_left - incoming_changeover_minutes
         if free_minutes <= 0:
             return 0
         return self._line.units_made_in(product, free_minutes)
 
     def append(self, product: str, quantity: int, incoming_changeover_minutes: int) -> None:
-        """Book the campaign and the reserved changeover.
-
-        The packer is what later turns that reservation into a slot.
-        """
         minutes_for_campaign = self._line.minutes_to_make(product, quantity) + incoming_changeover_minutes
         self._campaigns.append(Campaign(product, quantity))
         self._minutes_left -= minutes_for_campaign
@@ -71,7 +62,6 @@ def campaigns_when_search_fails(week: Week) -> CampaignsByLine:
     plans = {line.id: LinePlan(line) for line in week.lines}
 
     def incoming_changeover(plan: LinePlan) -> int:
-        """Worst-case minutes reserved before this product. The first campaign on a line pays nothing."""
         return longest_changeover_minutes if plan.campaigns() else 0
 
     def priority(product: str) -> tuple[int, int]:

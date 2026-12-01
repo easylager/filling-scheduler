@@ -1,4 +1,5 @@
-from filling.domain.model import Campaign, Changeover, Production, schedule_id, to_document
+from filling.domain.model import Campaign, Changeover, Production, schedule_id
+from filling.domain.output import to_document
 from filling.solver.packer import place_campaigns
 from filling.validation.validate import validate
 from tests.factories import single_day
@@ -31,6 +32,6 @@ def test_slow_rate_still_finishes() -> None:
     assert isinstance(slot, Production)
     assert slot.quantity == 1
     assert slot.end - slot.start == 2
-    document = to_document(week, packed, schedule_id(week))
+    document = to_document(week, packed, schedule_id(week)).model_dump(by_alias=True)
     errors, _ = validate(week, document)
     assert errors == []

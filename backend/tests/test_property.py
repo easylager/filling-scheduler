@@ -58,4 +58,4 @@ def test_small_inputs_either_validate_or_explain(
     except (InfeasibleError, NoSolutionError) as exc:
         assert str(exc)
         return
-    assert solved.report["validation"]["ok"] is True
+    assert solved.report.validation.ok is True

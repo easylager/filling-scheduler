@@ -9,10 +9,9 @@ _OVER_CAPACITY_MESSAGE = "Demand does not fit the lines that can make it."
 
 
 def refuse_if_demand_cannot_fit(week: Week) -> None:
-    """Refuse before search when a product cannot be made even if it owns every eligible line.
+    """Refuse before search when a product cannot be made even with every eligible line to itself.
 
-    Zero demand is skipped. A product with no eligible line, and demand above that exclusive
-    ceiling, are reported together. Negative demand cannot arrive here: the file schema rejects it.
+    All such products are reported in one error.
     """
     details: list[dict[str, object]] = []
     for product in week.products:

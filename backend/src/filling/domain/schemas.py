@@ -40,10 +40,7 @@ def _validate_clock(value: str) -> str:
 
 
 def _parse_iso_with_offset(value: str, field_name: str) -> datetime:
-    """An ISO timestamp that carries an offset.
-
-    A naive clock would make the horizon length depend on the server zone.
-    """
+    """A naive timestamp would make the horizon length depend on the server zone."""
     try:
         instant = datetime.fromisoformat(value)
     except ValueError as exc:
@@ -54,7 +51,7 @@ def _parse_iso_with_offset(value: str, field_name: str) -> datetime:
 
 
 class StrictModel(BaseModel):
-    """Reject unknown fields so typos in input JSON fail loudly instead of silently."""
+    """Unknown fields are rejected, so a typo in the file fails instead of being ignored."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -68,10 +65,7 @@ class Horizon(StrictModel):
     @field_validator("timeZone")
     @classmethod
     def valid_zone(cls, value: str) -> str:
-        """The zone must be a real IANA name.
-
-        An offset such as `+02:00` is not enough, because the calendar walks local dates.
-        """
+        """An IANA name, not an offset such as `+02:00`: the calendar walks local dates."""
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError, KeyError) as exc:
@@ -80,7 +74,6 @@ class Horizon(StrictModel):
 
     @model_validator(mode="after")
     def valid_span(self) -> Horizon:
-        """The horizon must have a positive length. Equal start and end would build a week with no working time."""
         start = _parse_iso_with_offset(self.start, "start")
         end = _parse_iso_with_offset(self.end, "end")
         if end <= start:
@@ -99,14 +92,12 @@ class EligibleProduct(StrictModel):
 
 
 class LineInput(StrictModel):
-    """One line as it arrives in the file: a name and the products it is allowed to run."""
-
     line: str = Field(min_length=1)
     eligibleProducts: list[EligibleProduct]
 
     @model_validator(mode="after")
     def unique_eligible(self) -> LineInput:
-        """A product may be eligible on a line only once. A duplicate would otherwise hide which speed the week uses."""
+        """A duplicate would hide which speed the week uses."""
         products_already_listed: set[str] = set()
         for item in self.eligibleProducts:
             if item.product in products_already_listed:
@@ -147,7 +138,7 @@ class Calendar(StrictModel):
     @field_validator("workingDays")
     @classmethod
     def valid_days(cls, value: list[str]) -> list[str]:
-        """Weekday names must be the uppercase English names. `Monday` would otherwise silently close that day."""
+        """Uppercase English names only. `Monday` would otherwise silently close that day."""
         unknown_days = [day for day in value if day not in _VALID_DAYS]
         if unknown_days:
             raise ValueError(f"unknown working day: {unknown_days[0]} (expected uppercase weekday name)")
@@ -165,12 +156,7 @@ class AssignmentInput(StrictModel):
 
     @model_validator(mode="after")
     def check_references_and_matrix(self) -> AssignmentInput:
-        """Every product and line is named once, every matrix pair exists, and a line does not
-        name a product the demand omitted.
-
-        The diagonal must be zero: a product following itself is not a changeover.
-        A negative entry would invent time.
-        """
+        """Names are unique and known, every matrix pair exists, the diagonal is zero, and no entry is negative."""
         products = [item.product for item in self.demand]
         if len(products) != len(set(products)):
             raise ValueError("demand product codes must be unique")

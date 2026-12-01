@@ -20,11 +20,7 @@ def changeover_minutes_for_order(week: Week, order: list[str]) -> int:
 
 
 def cheapest_product_order(week: Week, products: list[str]) -> list[str]:
-    """Product order with the least changeover minutes. The first product pays no changeover.
-
-    Eleven products or fewer use exact Held-Karp. More than that uses nearest neighbour
-    and 2-opt, which can miss the true minimum.
-    """
+    """Order with the fewest changeover minutes. Above 11 products the result may miss the minimum."""
     count = len(products)
     if count <= 1:
         return list(products)
@@ -34,7 +30,7 @@ def cheapest_product_order(week: Week, products: list[str]) -> list[str]:
 
 
 def _held_karp(week: Week, products: list[str]) -> list[str]:
-    """Exact open path: which products are already visited, and which one was last."""
+    """Exact open path over (visited set, last product) states."""
     count = len(products)
     best: dict[tuple[int, int], tuple[int, int | None]] = {(1 << index, index): (0, None) for index in range(count)}
     for visited in range(1, 1 << count):
@@ -66,11 +62,7 @@ def _held_karp(week: Week, products: list[str]) -> list[str]:
 
 
 def _nearest_neighbor(week: Week, products: list[str]) -> list[str]:
-    """A complete order from every possible first product, then reversals that cut the changeover total.
-
-    Each start is finished before the next one is tried, and the cheapest complete order
-    is kept. An empty product list returns an empty order.
-    """
+    """Nearest neighbour from every first product, improved by 2-opt reversals. The cheapest order wins."""
     cheapest_order: list[str] | None = None
     for first_product in products:
         order = [first_product]

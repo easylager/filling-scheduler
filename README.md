@@ -1,6 +1,6 @@
 # Filling line scheduler
 
-This scheduler places one week of campaigns on parallel filling lines. On the sample, 20 products and 13 lines, the search returns **210 minutes** of changeover and a **proved lower bound of 210**. No product is split across lines, and no line returns to a product it already ran. The solve takes about 0.4 seconds.
+This scheduler places one week of campaigns on parallel filling lines. On the sample, 20 products and 13 lines, the search returns 210 minutes of changeover and a proved lower bound of 210. No product is split across lines, and no line returns to a product it already ran. The solve takes about 0.4 seconds.
 
 ![Gantt of the sample from Monday 17 August 08:30 to Tuesday 18 August 09:31, Asia/Bangkok](docs/img/gantt.png)
 
@@ -35,7 +35,7 @@ cd frontend && npm test
 
 The input is a horizon, demand in units, the lines that may run each product and their rates, the shifts and breaks, and a matrix of changeover minutes. The output is slots on each line in the file's time zone, and a slot is a campaign or a changeover.
 
-Changeover minutes come first, then fewer lines per product, then an unfragmented run. A line may visit a product only once, so it cannot leave that product and come back. One extra changeover minute outweighs every split. If two plans still tie, the search prefers the smaller busiest line, and that choice may not add a changeover minute.
+Changeover minutes come first, then fewer lines per product, then an unfragmented run. A line may visit a product only once, so it cannot leave that product and come back. One extra changeover minute outweighs every split. If two plans still tie, the search prefers the smaller busiest line, and that choice may not add a changeover minute. The assignment does not ask for balance. I added it only to break ties.
 
 ## Why 210 is optimal
 
@@ -89,7 +89,7 @@ Cancel interrupts the HTTP request, but the solve on the server keeps running un
 | An independent validator on every response, and on POST /api/validate. | Trusting the solver output. |
 | Time is stored as UTC minutes. The output is rendered in the input time zone. | Local times inside the solver. A daylight-saving change would stretch or shrink a shift. |
 | An in-memory LRU cache for identical inputs. On one platform the solve is deterministic, so a cached plan is the plan a new solve would return. | Redis. There is one process, and nothing to share. |
-| At most MAX_CONCURRENT_SOLVES solves at once. Further requests get 503. CP-SAT releases the GIL, so those solves run in parallel on separate cores. | Unbounded threads. Every request slows down with the others. A task queue such as Celery. It is overkill when a solve takes under a second, or a few seconds. |
+| At most MAX_CONCURRENT_SOLVES solves at once. Further requests get 503. the CP-SAT search itself releases the GIL, so the searches run on separate cores while model building and packing stay in Python. | Unbounded threads. Every request slows down with the others. A task queue such as Celery. It is overkill when a solve takes under a second, or a few seconds. |
 | A request-response API. The input is the body. | A database, a job queue, and polling. There is no state to keep between requests. |
 | A hand-drawn Gantt in CSS. | A chart library. It would add weight for a dozen bars. |
 | One plain log line per solve. | Request ids and JSON logs. Those are useful when many services share a log collector. |
@@ -119,7 +119,7 @@ I wrote the code in Cursor with AI models doing the implementation. For each par
 | Cursor | Editor and agent harness for all code changes |
 | Grok 4.7, medium | Core implementation: solver, calendar placement, validator |
 | Composer 2.5, Grok 4.7 low | Smaller changes and follow-up fixes |
-| Gemini 4 Neon| UI design and architecture review |
+| Gemini 4 Neon | UI design and architecture review |
 | Grok Bot | Test runs, checks of the results, and a critical review of the local spec |
 
 ## If this went to production
@@ -130,7 +130,7 @@ I wrote the code in Cursor with AI models doing the implementation. For each par
 
 ## API
 
-`POST /api/schedule` takes the assignment file and returns `schedule` and `report`. `POST /api/validate` takes that file plus a schedule and returns `ok`, `errors`, and `metrics`. It checks the slots and does not search. Errors return `error` (a sentence for the planner), `code` (`invalid_input`, `over_capacity`, `no_plan`, `busy`, or `internal`), and for some codes `details` with a field path and message. The sample file is `examples/filling_only_20_product_assignment_input.json`. The generated schedule for the sample is [`schedule.json`](schedule.json), in the format the assignment asks for. It was generated on macOS arm64, and Docker on Linux x86 may return another optimal plan with the same totals; the validator accepts both. The response has 13 lines and 53 slots. Below is the first slot on L1, and the proof fields from that call.
+`POST /api/schedule` takes the assignment file and returns `schedule` and `report`. `POST /api/validate` takes that file plus a schedule and returns `ok`, `errors`, and `metrics`. It checks the slots and does not search. Errors return `error` (a sentence for the planner), `code` (`invalid_input`, `over_capacity`, `no_plan`, `busy`, or `internal`), and for some codes `details` with a field path and message. The sample file is `examples/filling_only_20_product_assignment_input.json`. The generated schedule for the sample is [`schedule.json`](schedule.json), in the format the assignment asks for. Docker may return another optimal plan with the same 210 changeover minutes, 0 splits, and 0 fragmentation. The slot count and the placement of changeovers can differ, and the validator accepts both. Below is the first slot on L1, and the proof fields from that call.
 
 ```json
 {

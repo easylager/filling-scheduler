@@ -30,7 +30,7 @@ class ValidationMetrics(TypedDict):
 
 @dataclass
 class _State:
-    """Units and changeover minutes actually found in the slots, plus the errors so far."""
+    """What the slots actually did, and the errors found so far."""
 
     produced: dict[str, int]
     lines_of: dict[str, set[str]]
@@ -44,10 +44,7 @@ class _State:
 
 @dataclass
 class _LineTimeline:
-    """One line's timeline while the validator walks its slots.
-
-    That is the last slot, the last product, and a changeover still waiting for the next run.
-    """
+    """Walk state for one line."""
 
     line: str
     previous_slot_end_minute: int | None = None
@@ -58,13 +55,13 @@ class _LineTimeline:
 
 
 def validate_schedule(week: Week, slots: Mapping[str, Sequence[Slot]]) -> tuple[list[str], ValidationMetrics]:
-    """Check slots we built ourselves: demand, eligibility, shifts, changeovers, and no A-B-A run."""
+    """Check packed slots against the week."""
     state = _check(week, slots)
     return state.errors, _metrics(week, state)
 
 
 def validate(week: Week, document: dict[str, object]) -> tuple[list[str], ValidationMetrics]:
-    """Check an uploaded schedule JSON: parse it, run the same slot rules, then match its summary."""
+    """Check an uploaded schedule document: the same slot rules, then its summary."""
     parsed, errors = _parse_document(week, document)
     if parsed is None:
         return errors, _empty_metrics()
@@ -75,7 +72,6 @@ def validate(week: Week, document: dict[str, object]) -> tuple[list[str], Valida
 
 
 def _check(week: Week, slots: Mapping[str, Sequence[Slot]]) -> _State:
-    """Walk every line from the start of the horizon and record what the slots actually did."""
     state = _State(
         produced={product: 0 for product in week.products},
         lines_of={product: set() for product in week.products},
@@ -109,7 +105,6 @@ def _check(week: Week, slots: Mapping[str, Sequence[Slot]]) -> _State:
 
 
 def _check_slot(week: Week, line_timeline: _LineTimeline, index: int, slot: Slot, state: _State) -> None:
-    """Reject a slot that ends before it starts, leaves the horizon, or overlaps the previous one."""
     line = line_timeline.line
     if slot.end <= slot.start:
         state.errors.append(f"{line}#{index} non-positive duration")
@@ -134,7 +129,6 @@ def _check_production(
     slot: Production,
     state: _State,
 ) -> None:
-    """A production slot must be eligible, sit inside working time, and not outrun the line's speed."""
     line = line_timeline.line
     plant_line = week.line(line)
     if not plant_line.can_make(slot.product):
@@ -167,7 +161,7 @@ def _check_changeover_pairing(
     product: str,
     state: _State,
 ) -> None:
-    """The changeover sitting in front of this run must be exactly the one the matrix requires."""
+    """The changeover before this run must be the one the matrix requires, and absent where it requires zero."""
     line = line_timeline.line
     previous_product = line_timeline.previous_product
     waiting_changeover = line_timeline.changeover_before_next_run
@@ -191,7 +185,6 @@ def _check_changeover(
     slot: Changeover,
     state: _State,
 ) -> None:
-    """A changeover must name the previous product, last exactly as long as the matrix, and sit in an allowed window."""
     line = line_timeline.line
     if line_timeline.changeover_before_next_run is not None:
         state.errors.append(f"{line}#{index} double changeover")
@@ -220,7 +213,7 @@ def _parse_document(
     week: Week,
     document: dict[str, object],
 ) -> tuple[dict[str, list[Slot]] | None, list[str]]:
-    """Turn uploaded line blocks into slots. A slot that cannot be read is an error and is left out."""
+    """A slot that cannot be read is reported and left out."""
     errors: list[str] = []
     if document.get("timeZone") != week.time_zone_name:
         errors.append("timeZone mismatch")
@@ -243,7 +236,7 @@ def _parse_line(
     line_block: object,
     lines_already_seen: set[str],
 ) -> tuple[str | None, list[Slot] | None, list[str]]:
-    """Read one `{line, slots}` object. Unknown or repeated line ids are refused before any slot is trusted."""
+    """Unknown or repeated line ids are refused before any of their slots is read."""
     errors: list[str] = []
     if not isinstance(line_block, dict):
         return None, None, ["line block must be an object"]
@@ -272,7 +265,7 @@ def _parse_slot(
     index: int,
     slot_json: object,
 ) -> tuple[Slot | None, list[str]]:
-    """Read one production or changeover object. A bad timestamp drops the slot and keeps the error."""
+    """A bad timestamp drops the slot and keeps the error."""
     if not isinstance(slot_json, dict):
         return None, [f"{line}#{index} slot must be an object"]
     errors: list[str] = []
@@ -306,12 +299,7 @@ def _parse_slot(
 
 
 def _check_summary(week: Week, document: dict[str, object], state: _State, errors: list[str]) -> None:
-    """The summary block must describe the same schedule as the slots in this file.
-
-    Produced units, changeover minutes, and how many products run on more than one
-    line are taken from slots that parsed. `slotCount` is not: it counts every slot
-    object written in the file, including ones we could not read.
-    """
+    """The summary must describe the slots in this file."""
     claimed = document.get("summary", {})
     if not isinstance(claimed, dict):
         errors.append("summary missing")
@@ -339,7 +327,6 @@ def _check_summary(week: Week, document: dict[str, object], state: _State, error
 
 
 def _metrics(week: Week, state: _State) -> ValidationMetrics:
-    """Numbers the API returns alongside the errors: changeovers, splits, hours, and when the plan ends."""
     products_split_across_lines = sum(1 for product in week.products if len(state.lines_of[product]) > 1)
     plan_end_minute = max(state.finish_minute.values()) if state.finish_minute else None
     line_hours = {line: round(hours, 2) for line, hours in state.line_hours.items()}
@@ -356,7 +343,6 @@ def _metrics(week: Week, state: _State) -> ValidationMetrics:
 
 
 def _empty_metrics() -> ValidationMetrics:
-    """Zeros returned when the uploaded document cannot be parsed far enough to measure a schedule."""
     return {
         "changeover_minutes": 0,
         "changeover_count": 0,
@@ -370,7 +356,7 @@ def _empty_metrics() -> ValidationMetrics:
 
 
 def _parse_minute(week: Week, text: object, label: str, errors: list[str]) -> int | None:
-    """Minutes from the horizon start. The offset must be the plant zone's offset at that instant."""
+    """Minutes from the horizon start. The offset must match the plant zone at that instant."""
     if not isinstance(text, str):
         errors.append(f"{label}: timestamp is not a string")
         return None
@@ -389,7 +375,7 @@ def _parse_minute(week: Week, text: object, label: str, errors: list[str]) -> in
 
 
 def _as_int(value: object) -> int | None:
-    """A real integer. `True` is an `int` in Python and is not a quantity."""
+    """`True` is an `int` in Python, but not a quantity."""
     if isinstance(value, bool) or not isinstance(value, int):
         return None
     return value

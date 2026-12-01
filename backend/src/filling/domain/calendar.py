@@ -1,5 +1,4 @@
-"""Expand the shift calendar into minute spans from the horizon start: working time, changeover windows, and the bands
-the UI draws."""
+"""Expand the shift calendar into minute spans: working time, changeover windows, and the bands the UI draws."""
 
 from __future__ import annotations
 
@@ -19,10 +18,9 @@ class _ShiftWindow:
 
 
 def week_from_input(assignment: AssignmentInput) -> Week:
-    """The week the solver and the validator both read, in whole minutes from the horizon start.
+    """The week the solver and the validator read.
 
-    A line left out of `appliesToLines` has no working time. When that list is omitted,
-    every line follows the plant calendar.
+    A line left out of `appliesToLines` has no working time. Without that list, every line follows the calendar.
     """
     horizon = assignment.planningHorizon
     time_zone = ZoneInfo(horizon.timeZone)
@@ -50,7 +48,6 @@ def week_from_input(assignment: AssignmentInput) -> Week:
         horizon_start, horizon_minutes, time_zone, assignment.calendar
     )
 
-    # When `appliesToLines` is omitted, the shift calendar governs every line in the plant.
     covered_lines = (
         set(assignment.calendar.appliesToLines) if assignment.calendar.appliesToLines is not None else set(line_ids)
     )
@@ -103,11 +100,7 @@ def _expand_calendar(
     time_zone: ZoneInfo,
     calendar: Calendar,
 ) -> tuple[tuple[TimeSpan, ...], tuple[TimeSpan, ...], tuple[Band, ...]]:
-    """Working spans, changeover windows, and the work/break/gap/closed bands the UI draws.
-
-    The walk starts one local day before the horizon so an overnight shift that began
-    yesterday is clipped in, not dropped.
-    """
+    """The walk starts one local day early, so a night shift that began before the horizon is clipped in."""
     working_days = set(calendar.workingDays)
     work_spans: list[TimeSpan] = []
     break_spans: list[TimeSpan] = []
@@ -132,10 +125,7 @@ def _expand_calendar(
 
 
 def _shift_to_span(day: date, shift: Shift, horizon_start: datetime, time_zone: ZoneInfo) -> TimeSpan:
-    """This shift on this local date, as minutes from the horizon start.
-
-    `endsNextDay`, or an end clock that is not after the start clock, places the end on the following date.
-    """
+    """`endsNextDay`, or an end clock not after the start clock, puts the end on the next date."""
     start_clock = _parse_clock_time(shift.startTime)
     end_clock = _parse_clock_time(shift.endTime)
     end_day = day + timedelta(days=1) if shift.endsNextDay or end_clock <= start_clock else day
@@ -152,8 +142,6 @@ def _break_spans_for_shift(
     horizon_start: datetime,
     time_zone: ZoneInfo,
 ) -> list[TimeSpan]:
-    """Place each break on the date where it falls inside this shift. The next date is used only for an overnight
-    shift."""
     break_spans: list[TimeSpan] = []
     for break_window in shift.breaks:
         break_spans.append(_break_span(day, shift_span, break_window, horizon_start, time_zone))
@@ -197,10 +185,7 @@ def _subtract_breaks(
     raw_breaks: list[TimeSpan],
     horizon_minutes: int,
 ) -> tuple[list[TimeSpan], list[TimeSpan]]:
-    """Working pieces of one shift after its breaks are removed, both clipped to the horizon.
-
-    A break that starts after the shift has already ended does not punch a hole; the walk only moves forward.
-    """
+    """Working pieces and break pieces of one shift, both clipped to the horizon."""
     work_spans: list[TimeSpan] = []
     break_spans: list[TimeSpan] = []
     current_time = shift_span.start
@@ -210,8 +195,7 @@ def _subtract_breaks(
             work_piece = TimeSpan(current_time, break_window.start).clip(0, horizon_minutes)
             if work_piece is not None:
                 work_spans.append(work_piece)
-        # Keep only the part of the break that sits inside the shift. A pause written
-        # as 08:00-19:30 on an 08:30 shift must not paint the half hour before the shift.
+        # A break written wider than its shift must not paint time outside the shift.
         inside_shift = TimeSpan(
             max(break_window.start, shift_span.start),
             min(break_window.end, shift_span.end),
@@ -232,8 +216,7 @@ def _collect_changeover_windows(
     shift_windows: list[_ShiftWindow],
     horizon_minutes: int,
 ) -> tuple[list[TimeSpan], list[TimeSpan]]:
-    """Changeover windows: every shift with its breaks, plus the gap to the next shift on the same or the next date.
-    A longer stop such as Sunday is not a window."""
+    """Each shift with its breaks, plus the gap to the next shift within a day. Sunday is not a window."""
     ordered = sorted(shift_windows)
     changeover_windows: list[TimeSpan] = []
     daily_gaps: list[TimeSpan] = []
@@ -259,7 +242,7 @@ def _build_timeline_bands(
     break_spans: list[TimeSpan],
     daily_gaps: list[TimeSpan],
 ) -> tuple[Band, ...]:
-    """Contiguous bands over the whole horizon. Minutes no shift claims are `closed`, including a Sunday stop."""
+    """Contiguous bands over the horizon. Minutes no shift claims are `closed`."""
     labeled_spans: list[tuple[int, int, BandKind]] = (
         [(span.start, span.end, "work") for span in work_spans]
         + [(span.start, span.end, "break") for span in break_spans]
@@ -285,7 +268,6 @@ def _format_iso(horizon_start: datetime, time_zone: ZoneInfo, minute: int) -> st
 
 
 def _parse_clock_time(value: str) -> time:
-    """A clock from the file, still without a date. The schema has already rejected anything that is not HH:MM."""
     hour, minute = value.split(":")
     return time(int(hour), int(minute))
 
@@ -295,7 +277,7 @@ def _to_horizon_minute(local: datetime, horizon_start: datetime) -> int:
 
 
 def _merge_overlapping_spans(spans: list[TimeSpan]) -> tuple[TimeSpan, ...]:
-    """Join spans that touch or overlap so a later check sees one window, not two that share an endpoint."""
+    """Join touching spans, so a slot that crosses the shared endpoint still fits one window."""
     merged: list[TimeSpan] = []
     for span in sorted(spans):
         if merged and span.start <= merged[-1].end:

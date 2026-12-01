@@ -3,6 +3,7 @@ import pytest
 from filling.api.schemas import AssignmentInput
 from filling.domain.calendar import week_from_input
 from filling.domain.errors import InfeasibleError
+from filling.domain.output import ValidationBlock
 from filling.solver.pipeline import plan_week
 from tests.fixturegen import cases
 
@@ -47,16 +48,16 @@ def test_generated_week_obeys_its_named_rule(name: str) -> None:
             plan_week(week, time_limit_seconds=15)
         return
     solved = plan_week(week, time_limit_seconds=15)
-    assert solved.report["validation"] == {"ok": True, "errors": []}
-    assert solved.report["changeoverGap"] == 0
+    assert solved.report.validation == ValidationBlock(ok=True, errors=[])
+    assert solved.report.changeover_gap == 0
     if name == "c4_edge_changeovers_need_gaps":
-        assert solved.report["capacityMode"] == "optimistic"
+        assert solved.report.capacity_mode == "optimistic"
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("name", [pytest.param(name, id=_rule(name)) for name in cases() if name.startswith("c5_")])
 def test_large_case_proves_the_changeover_total(name: str) -> None:
     solved = plan_week(week_from_input(AssignmentInput.model_validate(cases()[name])), time_limit_seconds=30)
-    assert solved.report["validation"]["ok"] is True
-    assert solved.report["changeoverGap"] == 0
-    assert solved.report["solverStatus"] in {"OPTIMAL", "FEASIBLE"}
+    assert solved.report.validation.ok is True
+    assert solved.report.changeover_gap == 0
+    assert solved.report.solver_status in {"OPTIMAL", "FEASIBLE"}

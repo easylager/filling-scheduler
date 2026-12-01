@@ -1,8 +1,7 @@
-"""Immutable domain model for a filling-line scheduling week and its output document.
+"""Immutable domain model for one scheduling week.
 
-All internal timestamps are stored as whole minutes from `origin` in UTC.
-Converting through UTC ensures a daylight-saving transition changes the
-rendered local offset without stretching or shrinking shift durations.
+Times are whole minutes from the horizon start, counted in UTC, so a daylight-saving change moves the
+rendered offset without stretching a shift.
 """
 
 from __future__ import annotations
@@ -14,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
-from typing import Any, Literal, assert_never
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 DAY_NAMES = (
@@ -33,7 +32,7 @@ type BandKind = Literal["work", "break", "gap", "closed"]
 
 @dataclass(frozen=True, slots=True, order=True)
 class TimeSpan:
-    """Half-open interval [start, end) measured in whole minutes from horizon origin."""
+    """Half-open [start, end) in minutes from the horizon start."""
 
     start: int
     end: int
@@ -94,7 +93,7 @@ class Line:
         return sum(span.minutes for span in self.working_time)
 
     def __post_init__(self) -> None:
-        """The speed table is a mapping, not a dict a caller can edit after the line is built."""
+        """Freeze the speed table. `frozen` alone does not stop a dict write."""
         object.__setattr__(self, "units_per_hour", MappingProxyType(dict(self.units_per_hour)))
 
     def can_make(self, product: str) -> bool:
@@ -152,10 +151,7 @@ class Week:
         return tuple(product for product in self.products if self.demand[product] > 0)
 
     def clock_time(self, minute: int) -> str:
-        """Local clock in the plant zone.
-
-        The offset is the zone's offset at that minute, so DST does not stretch the duration.
-        """
+        """ISO time in the plant zone, with the offset that applies at that minute."""
         instant = self.horizon_start + timedelta(minutes=minute)
         return instant.astimezone(self.time_zone).isoformat(timespec="seconds")
 
@@ -177,8 +173,7 @@ def fingerprint_for(
 ) -> str:
     """SHA-256 of the fields that affect the schedule.
 
-    Intentionally excludes `id`, `description`, and JSON key ordering so
-    cosmetic edits produce the exact same cache key and `scheduleId`.
+    `id`, `description`, and key order are left out, so a cosmetic edit keeps the cache key and `scheduleId`.
     """
     canonical_fields = {
         "timeZone": time_zone_name,
@@ -207,79 +202,4 @@ def fingerprint_for(
 
 
 def schedule_id(week: Week) -> str:
-    """Short id of this week. Same input, ignoring description and key order, keeps the same id."""
     return "s-" + week.fingerprint[:12]
-
-
-def _serialize_slot(week: Week, slot: Slot) -> dict[str, object]:
-    """One production or changeover slot in the schedule file, with clocks rendered in the plant zone."""
-    match slot:
-        case Production(start=start, end=end, product=product, quantity=quantity):
-            return {
-                "type": "production",
-                "start": week.clock_time(start),
-                "end": week.clock_time(end),
-                "product": product,
-                "quantityUnits": quantity,
-            }
-        case Changeover(
-            start=start,
-            end=end,
-            from_product=from_product,
-            to_product=to_product,
-            duration_minutes=duration_minutes,
-        ):
-            return {
-                "type": "changeover",
-                "start": week.clock_time(start),
-                "end": week.clock_time(end),
-                "fromProduct": from_product,
-                "toProduct": to_product,
-                "durationMinutes": duration_minutes,
-            }
-        case _ as unreachable:
-            assert_never(unreachable)
-
-
-def to_document(
-    week: Week,
-    packed: Mapping[str, Sequence[Slot]],
-    schedule_code: str,
-) -> dict[str, object]:
-    """The schedule file: one block of slots per line, and a summary counted from those same slots.
-
-    Production slots add units and record which lines a product ran on. Changeover slots add minutes only.
-    """
-    lines_payload: list[dict[str, object]] = []
-    produced = {product: 0 for product in week.products}
-    changeover_minutes = 0
-    slot_count = 0
-    lines_by_product: dict[str, set[str]] = {product: set() for product in week.products}
-
-    for line in week.lines:
-        serialized_slots: list[dict[str, object]] = []
-        for slot in packed.get(line.id, ()):
-            serialized_slots.append(_serialize_slot(week, slot))
-            match slot:
-                case Production(product=product, quantity=quantity):
-                    produced[product] += quantity
-                    lines_by_product[product].add(line.id)
-                case Changeover(duration_minutes=duration_minutes):
-                    changeover_minutes += duration_minutes
-                case _ as unreachable:
-                    assert_never(unreachable)
-        slot_count += len(serialized_slots)
-        lines_payload.append({"line": line.id, "slots": serialized_slots})
-
-    products_split_across_lines = sum(1 for product in week.products if len(lines_by_product[product]) > 1)
-    return {
-        "scheduleId": schedule_code,
-        "timeZone": week.time_zone_name,
-        "lines": lines_payload,
-        "summary": {
-            "producedByProduct": produced,
-            "totalChangeoverMinutes": changeover_minutes,
-            "productsSplitAcrossMultipleLines": products_split_across_lines,
-            "slotCount": slot_count,
-        },
-    }

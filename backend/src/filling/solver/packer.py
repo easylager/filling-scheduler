@@ -20,10 +20,7 @@ def place_campaigns(week: Week, plan: Mapping[str, Sequence[Campaign]]) -> dict[
 
 
 def _pack_line(week: Week, line: Line, campaigns: Sequence[Campaign]) -> list[Slot]:
-    """Campaigns in the given order, each starting the minute the line is free.
-
-    A zero quantity is skipped and does not force a changeover against the next product.
-    """
+    """A zero quantity is skipped and does not force a changeover against the next product."""
     slots: list[Slot] = []
     ready_at = 0
     previous_product: str | None = None
@@ -38,7 +35,6 @@ def _pack_line(week: Week, line: Line, campaigns: Sequence[Campaign]) -> list[Sl
 
 
 def _needs_changeover(week: Week, previous_product: str | None, product: str) -> bool:
-    """A later campaign needs a changeover only when the matrix time from the previous product is above zero."""
     return (
         previous_product is not None
         and previous_product != product
@@ -54,10 +50,7 @@ def _append_changeover(
     ready_at: int,
     slots: list[Slot],
 ) -> int:
-    """Append the changeover and return the minute production may start.
-
-    No allowed window before the horizon end refuses the line.
-    """
+    """Append the changeover and return the minute production may start."""
     assert previous_product is not None
     duration_minutes = week.changeover_minutes(previous_product, product)
     start = _earliest_changeover_start(week.changeover_windows, ready_at, duration_minutes)
@@ -76,10 +69,9 @@ def _append_changeover(
 
 
 def _earliest_changeover_start(windows: tuple[TimeSpan, ...], ready_at: int, duration_minutes: int) -> int | None:
-    """First minute at or after `ready_at` where the whole cleanout fits in one allowed window.
+    """First start at or after `ready_at` where the whole changeover fits one window.
 
-    Changeovers may cross a break or the gap between two shifts on consecutive
-    working days. They may not cross a multi-day stop such as Sunday.
+    A window may span a break or an overnight gap, but not a stop such as Sunday.
     """
     openings = (
         max(ready_at, window.start)
@@ -96,10 +88,7 @@ def _append_production(
     ready_at: int,
     slots: list[Slot],
 ) -> int:
-    """Book production across working windows and return the minute the line is free again.
-
-    A window too short for one unit is skipped. The same product continues after the break with no changeover.
-    """
+    """Book production across working windows and return the minute the line is free again."""
     units_per_hour = line.units_per_hour[product]
     remaining_quantity = quantity
     current_time = ready_at
@@ -128,11 +117,9 @@ def _append_production(
 
 
 def _slice_that_fits(units_per_hour: int, remaining_quantity: int, available_minutes: int) -> tuple[int, int] | None:
-    """Minutes to book in this window, and the units those minutes actually produce.
+    """Minutes to book in this window and the units they make, or None when not even one unit fits.
 
-    A line slower than 60 units/hour needs more than one minute per unit. A shift
-    tail shorter than that is left empty; the same campaign continues after the break
-    without a changeover. Returns None when even one unit does not fit.
+    A line slower than 60 units an hour needs more than a minute per unit, so a short shift tail stays empty.
     """
     minutes = min(math.ceil(remaining_quantity * 60 / units_per_hour), available_minutes)
     produced_quantity = min(remaining_quantity, units_per_hour * minutes // 60)
@@ -147,7 +134,6 @@ def _slice_that_fits(units_per_hour: int, remaining_quantity: int, available_min
 
 
 def _next_work_window(line: Line, current_time: int) -> TimeSpan | None:
-    """The working span that still contains this minute, or the next one. None when no work remains in the horizon."""
     for span in line.working_time:
         if current_time < span.end:
             return TimeSpan(max(current_time, span.start), span.end)

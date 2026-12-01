@@ -187,10 +187,7 @@ export interface components {
              */
             precisionMinutes: 1;
         };
-        /**
-         * LineInput
-         * @description One line as it arrives in the file: a name and the products it is allowed to run.
-         */
+        /** LineInput */
         LineInput: {
             /** Line */
             line: string;

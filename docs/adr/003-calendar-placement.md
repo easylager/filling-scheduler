@@ -10,4 +10,4 @@ The packer starts each campaign when the line is free, keeps production inside w
 
 ## Consequences
 
-On the sample the plan runs from Monday 17 August 08:30 to Tuesday 18 August 09:31, Asia/Bangkok. Of the 210 changeover minutes, 202 sit in working time and 8 sit in a break or a shift gap, so the plan does not spend idle time in order to hide changeovers in a break. The 202/8 split is from macOS arm64. Linux x86 returns another optimal plan with the same 210 changeover minutes, 0 splits, and 53 slots, with 188 of those minutes in working time and 22 in a break or a shift gap.
+On the sample the plan runs from Monday 17 August 08:30 to Tuesday 18 August 09:31, Asia/Bangkok. All 210 changeover minutes are placed in allowed windows: working time, a lunch break, or a shift gap. How many of them land in a break depends on which optimal plan the solver returns, and that can differ between platforms with the same totals.

@@ -1,9 +1,8 @@
 """HTTP routes for the filling-line scheduler.
 
-`POST /api/schedule` runs CP-SAT in a worker thread (`to_thread.run_sync`) so
-the event loop stays free for health checks and validation. A bounded semaphore
-prevents CPU thrashing under concurrent uploads, and a small LRU cache keyed by
-the canonical week SHA-256 serves repeated inputs immediately.
+`POST /api/schedule` solves in a worker thread, so the event loop keeps answering health checks.
+A semaphore caps concurrent solves, and an LRU cache keyed by the week fingerprint answers a
+repeated file without solving again.
 """
 
 from __future__ import annotations
@@ -30,11 +29,11 @@ from filling.api.schemas import (
 )
 from filling.domain.calendar import week_from_input
 from filling.domain.errors import InfeasibleError
-from filling.domain.model import Week, schedule_id, to_document
+from filling.domain.model import Week, schedule_id
+from filling.domain.output import to_document
 from filling.solver.pipeline import PlannedWeek, plan_week
 from filling.validation.validate import validate
 
-# Same file uploaded again should not pay for another solve. 32 plans fit a session in one process.
 CACHE_MAX_ENTRIES = 32
 
 logger = logging.getLogger("filling.api")
@@ -65,21 +64,19 @@ def _configure_solve_log() -> None:
 
 
 class _ScheduleCache:
-    """Bounded in-memory LRU cache keyed by canonical week SHA-256."""
+    """LRU of solved weeks by fingerprint. Only the event loop touches it, so it needs no lock."""
 
     def __init__(self, max_entries: int = CACHE_MAX_ENTRIES) -> None:
         self._max = max(0, max_entries)
         self._store: OrderedDict[str, PlannedWeek] = OrderedDict()
 
     def get(self, week_fingerprint: str) -> PlannedWeek | None:
-        """The cached plan for this week, or nothing. A hit becomes the newest entry."""
         cached_plan = self._store.get(week_fingerprint)
         if cached_plan is not None:
             self._store.move_to_end(week_fingerprint)
         return cached_plan
 
     def put(self, week_fingerprint: str, planned_week: PlannedWeek) -> None:
-        """Store the plan and drop the oldest entry past the cap. A cap of zero stores nothing."""
         if self._max == 0:
             return
         self._store[week_fingerprint] = planned_week
@@ -89,7 +86,7 @@ class _ScheduleCache:
 
 
 def sample_file() -> Path:
-    """Path of the bundled sample. `FILLING_SAMPLE` replaces it, which is how tests point at a fixture."""
+    """`FILLING_SAMPLE` overrides the bundled sample. The Docker image sets it."""
     configured_path = os.environ.get("FILLING_SAMPLE")
     if configured_path:
         return Path(configured_path)
@@ -102,11 +99,6 @@ def create_app(
     acquire_timeout: float = 0.5,
     cache_size: int = CACHE_MAX_ENTRIES,
 ) -> FastAPI:
-    """Health, sample, schedule, and validate.
-
-    Schedule slots are limited by a semaphore. The same canonical week is served from memory,
-    and the description is not part of that key.
-    """
     app = FastAPI(title="Filling schedule")
     _configure_solve_log()
     solve_permits = _concurrent_solve_limit(max_concurrent_solves)
@@ -159,7 +151,7 @@ def create_app(
         cached_plan = cache.get(fingerprint)
         if cached_plan is not None:
             response.headers["X-Cache"] = "HIT"
-            _log_solve(request, 200, started, str(cached_plan.report["solverStatus"]))
+            _log_solve(request, 200, started, cached_plan.report.solver_status)
             return _response(week, cached_plan)
 
         try:
@@ -184,7 +176,7 @@ def create_app(
 
         cache.put(fingerprint, planned_week)
         response.headers["X-Cache"] = "MISS"
-        _log_solve(request, 200, started, str(planned_week.report["solverStatus"]))
+        _log_solve(request, 200, started, planned_week.report.solver_status)
         return _response(week, planned_week)
 
     @app.post("/api/validate", response_model=ValidateResponse)
@@ -197,24 +189,18 @@ def create_app(
 
 
 def _response(week: Week, planned_week: PlannedWeek) -> PlanResponse:
-    """The `{schedule, report}` body.
-
-    The schedule id is a prefix of the week fingerprint, so the same file keeps the same id.
-    """
-    document = to_document(week, planned_week.slots, schedule_id(week))
-    return PlanResponse.model_validate({"schedule": document, "report": planned_week.report})
+    return PlanResponse(schedule=to_document(week, planned_week.slots, schedule_id(week)), report=planned_week.report)
 
 
 def _concurrent_solve_limit(override: int | None) -> int:
-    """How many solves may run at once. `MAX_CONCURRENT_SOLVES` overrides the default of 2."""
+    """`MAX_CONCURRENT_SOLVES` overrides the default of 2."""
     if override is not None:
         return max(1, override)
-    # Two cores can each take a solve. Past that the handler returns 503.
     return max(1, int(os.environ.get("MAX_CONCURRENT_SOLVES", "2")))
 
 
 def _log_solve(request: Request, status: int, started: float, solver_status: str) -> None:
-    """method, path, status, duration, solver status. One line, not a JSON event."""
+    """method, path, status, duration, solver status."""
     duration_ms = (time.perf_counter() - started) * 1000
     logger.info("%s %s %s %.1fms %s", request.method, request.url.path, status, duration_ms, solver_status)
 
