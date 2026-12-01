@@ -102,7 +102,17 @@ The stress set has 26 weeks. Nineteen finish with status OPTIMAL and a zero gap.
 
 ## How I worked
 
-I defined the model, the objectives, the assumptions, and the checks. I wrote it with an AI coding agent and reviewed every change with the tests and the validator.
+I wrote the code in Cursor with AI models doing the implementation. For each part I set the task, the constraints, and the acceptance criteria: a validator-clean plan, the proved 210 minutes on the sample, and every stress week either solved or refused with a clear reason. A local spec, kept out of Git, held that task, the constraints, and the criteria, and every agent session started from it, so separate sessions worked against the same requirements. I reviewed each generated change before it went in, ran the tests and the validator after it, and corrected the model when a run broke a rule or a number did not match.
+
+### Agent stack
+
+| Agent | Role |
+|---|---|
+| Cursor | Editor and agent harness for all code changes |
+| Grok 4.7, medium | Core implementation: solver, calendar placement, validator |
+| Composer 2.5, Grok 4.7 low | Smaller changes and follow-up fixes |
+| Gemini 4 Neon| UI design and architecture review |
+| Grok Bot | Test runs, checks of the results, and a critical review of the local spec |
 
 ## If this went to production
 
