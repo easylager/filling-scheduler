@@ -171,7 +171,7 @@ def _search(model: Any, time_limit_seconds: float) -> tuple[Any, int]:
     """One worker and a fixed seed, so the same model returns the same incumbent. The status may still be UNKNOWN."""
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = time_limit_seconds
-    solver.parameters.num_search_workers = 1
+    solver.parameters.num_workers = 1
     solver.parameters.random_seed = 1
     return solver, solver.Solve(model)
 
