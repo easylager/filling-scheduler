@@ -278,6 +278,18 @@ def test_monday_only_calendar_returns_plain_no_plan() -> None:
     assert not any(term in blob for term in _INTERNAL_TERMS)
 
 
+def test_invalid_json_body_drops_the_offset() -> None:
+    response = client.post(
+        "/api/schedule",
+        content=b"{bad",
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "invalid_input"
+    assert body["details"] == [{"loc": [], "msg": "the file is not valid JSON"}]
+
+
 def test_validation_errors_strip_body_prefix_and_value_error_label() -> None:
     payload = _sample()
     payload["planningHorizon"]["timeZone"] = "Mars/Phobos"

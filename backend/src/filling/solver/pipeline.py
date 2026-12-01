@@ -168,7 +168,7 @@ def _try_campaign_floor(
                 started,
                 "the search found no plan",
                 f"{attempt.name} no solution",
-                time_limit_failure=False,
+                time_limit_failure=True,
             )
             return solved, False
         except ProvenInfeasibleError as exc:

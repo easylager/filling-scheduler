@@ -45,10 +45,10 @@ def _format_validation_detail(error: dict[str, object]) -> dict[str, object]:
     loc = list(raw_loc) if isinstance(raw_loc, (list, tuple)) else [raw_loc]
     if loc and loc[0] == "body":
         loc = loc[1:]
-    msg = str(error["msg"])
     if error.get("type") == "json_invalid":
-        msg = "the file is not valid JSON"
-    elif msg.startswith("Value error, "):
+        return {"loc": [], "msg": "the file is not valid JSON"}
+    msg = str(error["msg"])
+    if msg.startswith("Value error, "):
         msg = msg.removeprefix("Value error, ")
     return {"loc": loc, "msg": msg}
 
