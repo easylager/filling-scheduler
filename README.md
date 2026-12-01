@@ -92,7 +92,7 @@ Cancel interrupts the HTTP request, but the solve on the server keeps running un
 
 ## How it is verified
 
-The backend suite is 69 tests, 3 of them marked slow. The frontend suite is 10 tests. The golden test solves the sample and checks 210 minutes, a lower bound of 210, zero splits, zero fragmentation, and a validator with no errors. One property test draws 12 small weeks. Each must validate, or the solver must say why it cannot.
+The backend suite is 73 tests, 3 of them marked slow. The frontend suite is 10 tests. The golden test solves the sample and checks 210 minutes, a lower bound of 210, zero splits, zero fragmentation, and a validator with no errors. One property test draws 12 small weeks. Each must validate, or the solver must say why it cannot.
 
 The stress set has 26 weeks. Nineteen finish with status OPTIMAL and a zero gap. The slowest of those took 1.92 seconds. Four are refused. The three large weeks above are accepted when the gap is zero and the validator is clean.
 
