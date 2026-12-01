@@ -95,7 +95,10 @@ def test_unknown_product_is_422() -> None:
     }
     response = client.post("/api/schedule", json=payload)
     assert response.status_code == 422
-    assert response.json()["error"] == "product U: no eligible line"
+    body = response.json()
+    assert body["code"] == "over_capacity"
+    assert body["error"] == "Demand does not fit the lines that can make it."
+    assert any(item["msg"] == "no line can make this product" for item in body["details"])
 
 
 def test_bad_precision_names_the_field() -> None:
@@ -103,7 +106,9 @@ def test_bad_precision_names_the_field() -> None:
     payload["planningHorizon"]["precisionMinutes"] = 5
     response = client.post("/api/schedule", json=payload)
     assert response.status_code == 422
-    assert response.json()["error"] == "invalid input"
+    body = response.json()
+    assert body["code"] == "invalid_input"
+    assert body["error"] == "The file does not match the input format."
 
 
 def test_unknown_timezone_is_422() -> None:
@@ -111,7 +116,9 @@ def test_unknown_timezone_is_422() -> None:
     payload["planningHorizon"]["timeZone"] = "Mars/Phobos"
     response = client.post("/api/schedule", json=payload)
     assert response.status_code == 422
-    assert response.json()["error"] == "invalid input"
+    body = response.json()
+    assert body["code"] == "invalid_input"
+    assert body["error"] == "The file does not match the input format."
 
 
 @pytest.mark.parametrize(
@@ -127,7 +134,7 @@ def test_invalid_horizon_timestamps_are_422(field: str, value: str) -> None:
     payload["planningHorizon"][field] = value
     response = client.post("/api/schedule", json=payload)
     assert response.status_code == 422
-    assert response.json()["error"] == "invalid input"
+    assert response.json()["code"] == "invalid_input"
 
 
 def test_invalid_calendar_clock_and_weekday_are_422() -> None:
@@ -255,6 +262,44 @@ def test_busy_solver_returns_503_with_retry_after(monkeypatch: pytest.MonkeyPatc
     assert busy_resp.status_code == 503
     assert busy_resp.headers["retry-after"] == "5"
     assert first_resp.status_code == 200
+
+
+_INTERNAL_TERMS = ("CP-SAT", "INFEASIBLE", "stage", "heuristic", "conservative", "optimistic")
+
+
+def test_monday_only_calendar_returns_plain_no_plan() -> None:
+    payload = _sample()
+    payload["calendar"]["workingDays"] = ["MONDAY"]
+    response = client.post("/api/schedule", json=payload)
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "no_plan"
+    blob = response.text
+    assert not any(term in blob for term in _INTERNAL_TERMS)
+
+
+def test_validation_errors_strip_body_prefix_and_value_error_label() -> None:
+    payload = _sample()
+    payload["planningHorizon"]["timeZone"] = "Mars/Phobos"
+    response = client.post("/api/schedule", json=payload)
+    details = response.json()["details"]
+    assert all("body" not in item["loc"] for item in details)
+    assert all("Value error" not in item["msg"] for item in details)
+
+
+def test_validator_failure_returns_internal_json(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken_validate(_week: Any, _schedule: Any) -> tuple[list[str], dict[str, Any]]:
+        return (["forced failure"], {})
+
+    monkeypatch.setattr("filling.solver.pipeline.validate_schedule", broken_validate)
+    safe_client = TestClient(create_app(), raise_server_exceptions=False)
+    response = safe_client.post("/api/schedule", json=_sample())
+    assert response.status_code == 500
+    body = response.json()
+    assert body == {
+        "error": "Internal error. No schedule was returned.",
+        "code": "internal",
+    }
 
 
 def test_schedule_cache_hits_on_canonical_problem_and_misses_on_change(monkeypatch: pytest.MonkeyPatch) -> None:

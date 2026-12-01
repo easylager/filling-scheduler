@@ -40,6 +40,19 @@ CACHE_MAX_ENTRIES = 32
 logger = logging.getLogger("filling.api")
 
 
+def _format_validation_detail(error: dict[str, object]) -> dict[str, object]:
+    raw_loc = error["loc"]
+    loc = list(raw_loc) if isinstance(raw_loc, (list, tuple)) else [raw_loc]
+    if loc and loc[0] == "body":
+        loc = loc[1:]
+    msg = str(error["msg"])
+    if error.get("type") == "json_invalid":
+        msg = "the file is not valid JSON"
+    elif msg.startswith("Value error, "):
+        msg = msg.removeprefix("Value error, ")
+    return {"loc": loc, "msg": msg}
+
+
 def _configure_solve_log() -> None:
     """One plain line per solve. Uvicorn is started with --no-access-log, so this line is the request log."""
     if logger.handlers:
@@ -102,12 +115,30 @@ def create_app(
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(_request: Request, exc: RequestValidationError) -> JSONResponse:
-        details = [{"loc": list(error["loc"]), "msg": error["msg"]} for error in exc.errors()]
-        return JSONResponse({"error": "invalid input", "details": details}, status_code=422)
+        details = [_format_validation_detail(error) for error in exc.errors()]
+        return JSONResponse(
+            {
+                "error": "The file does not match the input format.",
+                "code": "invalid_input",
+                "details": details,
+            },
+            status_code=422,
+        )
 
     @app.exception_handler(InfeasibleError)
     async def infeasible(_request: Request, exc: InfeasibleError) -> JSONResponse:
-        return JSONResponse({"error": str(exc)}, status_code=422)
+        body: dict[str, object] = {"error": str(exc), "code": exc.code}
+        if exc.details:
+            body["details"] = exc.details
+        return JSONResponse(body, status_code=422)
+
+    @app.exception_handler(Exception)
+    async def internal_error(_request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("unhandled error during schedule")
+        return JSONResponse(
+            {"error": "Internal error. No schedule was returned.", "code": "internal"},
+            status_code=500,
+        )
 
     @app.get("/api/health", response_model=HealthResponse)
     async def health() -> HealthResponse:
@@ -136,7 +167,10 @@ def create_app(
         except TimeoutError:
             _log_solve(request, 503, started, "busy")
             return JSONResponse(
-                {"error": "solver is busy, try again shortly"},
+                {
+                    "error": "The scheduler is busy. Try again in a few seconds.",
+                    "code": "busy",
+                },
                 status_code=503,
                 headers={"Retry-After": "5"},
             )

@@ -7,10 +7,10 @@ from filling.solver.pipeline import plan_week
 from tests.fixturegen import cases
 
 INFEASIBLE = {
-    "c3_infeasible_no_line": "product U: no eligible line",
-    "c3_infeasible_over_total": "max producible",
-    "c3_infeasible_single_line_over": "product A:",
-    "c3_infeasible_changeover_bound": "even if changeovers use breaks/gaps",
+    "c3_infeasible_no_line": "Demand does not fit",
+    "c3_infeasible_over_total": "Demand does not fit",
+    "c3_infeasible_single_line_over": "Demand does not fit",
+    "c3_infeasible_changeover_bound": "Demand and changeovers",
 }
 
 

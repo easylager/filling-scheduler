@@ -42,7 +42,7 @@ def test_heuristic_on_the_sample_costs_300() -> None:
         None,
         capacity_mode="heuristic",
         seconds=0.0,
-        fallback="CP-SAT time budget exhausted",
+        fallback="the search hit the time limit",
     )
     assert report["changeoverGap"] is None
     assert report["changeoverLowerBound"] is None

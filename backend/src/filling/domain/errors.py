@@ -4,8 +4,18 @@
 class InfeasibleError(Exception):
     """The file cannot be scheduled, and the message says why."""
 
+    def __init__(
+        self,
+        message: str,
+        code: str = "no_plan",
+        details: list[dict[str, object]] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.details = details
 
-class ProvenInfeasibleError(InfeasibleError):
+
+class ProvenInfeasibleError(Exception):
     """CP-SAT proved no feasible assignment exists under the current capacity model."""
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass
 
@@ -15,15 +16,19 @@ from filling.solver.packer import place_campaigns
 from filling.validation.validate import validate_schedule
 
 TIME_LIMIT_SECONDS = 30.0
-# Optimistic capacity still cannot fit: production fills every working minute and
-# changeovers already spill into breaks and shift gaps.
-PROVED_OVER_CAPACITY = (
-    "CP-SAT proved infeasible: demand + changeovers exceed line capacity even if changeovers use breaks/gaps"
+NO_PLAN_CALENDAR = (
+    "No schedule fits this calendar. Changeovers start as soon as a run ends, so they use working time. "
+    "Add working time or reduce demand."
 )
-# Hold back 1% of working time so the packer can step a campaign around a break.
+NO_PLAN_TIME = "No schedule was found within the 30-second limit."
+PROVED_OVER_CAPACITY_MESSAGE = (
+    "Demand and changeovers do not fit the working time of the lines, even with changeovers in breaks and "
+    "shift gaps. Reduce demand or add working time."
+)
 CAPACITY_SLACK_FOR_PACKER_BREAK = 0.01
-# Widen that hold-back to 3% when the first slack still does not land on the calendar.
 CAPACITY_SLACK_FOR_RETRY = 0.03
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +73,6 @@ class _Solved:
 @dataclass(frozen=True, slots=True)
 class _LadderResult:
     solved: _Solved | None
-    last_error: InfeasibleError | None
 
 
 def plan_week(week: Week, *, time_limit_seconds: float = TIME_LIMIT_SECONDS) -> PlannedWeek:
@@ -81,7 +85,13 @@ def plan_week(week: Week, *, time_limit_seconds: float = TIME_LIMIT_SECONDS) -> 
     ladder_result = assign_with_capacity_ladder(week, started + time_limit_seconds, started)
     solved = ladder_result.solved
     if solved is None:
-        solved = _heuristic_assignment(week, started, "CP-SAT plans did not fit calendar", ladder_result.last_error)
+        solved = _heuristic_assignment(
+            week,
+            started,
+            "the optimized plan did not fit the calendar",
+            "ladder exhausted",
+            time_limit_failure=False,
+        )
     schedule = {line_id: tuple(line_slots) for line_id, line_slots in place_campaigns(week, solved.assignment).items()}
     errors, metrics = validate_schedule(week, schedule)
     if errors:
@@ -104,20 +114,18 @@ def assign_with_capacity_ladder(week: Week, deadline: float, started: float) -> 
     A search that runs out of time, or that finds no incumbent, returns the heuristic
     assignment. Proof on the optimistic model after the floor is lifted raises.
     """
-    last_error: InfeasibleError | None = None
     for min_campaign_minutes in (MIN_CAMPAIGN_MINUTES, 0):
-        solved, last_error, proved_impossible = _try_campaign_floor(
+        solved, proved_impossible = _try_campaign_floor(
             week,
             min_campaign_minutes,
             deadline,
             started,
-            last_error,
         )
         if solved is not None:
-            return _LadderResult(solved, last_error)
+            return _LadderResult(solved)
         if proved_impossible and min_campaign_minutes == 0:
-            raise InfeasibleError(PROVED_OVER_CAPACITY)
-    return _LadderResult(None, last_error)
+            raise InfeasibleError(PROVED_OVER_CAPACITY_MESSAGE, code="over_capacity")
+    return _LadderResult(None)
 
 
 def _try_campaign_floor(
@@ -125,8 +133,7 @@ def _try_campaign_floor(
     min_campaign_minutes: int,
     deadline: float,
     started: float,
-    last_error: InfeasibleError | None,
-) -> tuple[_Solved | None, InfeasibleError | None, bool]:
+) -> tuple[_Solved | None, bool]:
     """One pass of the ladder at a fixed minimum campaign length.
 
     Time running out, or stage 1 finding no incumbent, returns the heuristic and does not
@@ -136,8 +143,14 @@ def _try_campaign_floor(
     for attempt in _ladder(min_campaign_minutes):
         seconds_remaining = deadline - time.perf_counter()
         if seconds_remaining <= MIN_SEARCH_SECONDS:
-            solved = _heuristic_assignment(week, started, "CP-SAT time budget exhausted", last_error)
-            return solved, last_error, False
+            solved = _heuristic_assignment(
+                week,
+                started,
+                "the search hit the time limit",
+                f"{attempt.name} time budget",
+                time_limit_failure=True,
+            )
+            return solved, False
         try:
             assignment, stats = assign_products_to_lines(
                 week,
@@ -148,39 +161,46 @@ def _try_campaign_floor(
             )
             elapsed_seconds = time.perf_counter() - started
             place_campaigns(week, assignment)
-        except NoSolutionError:
-            solved = _heuristic_assignment(week, started, "stage 1 returned no solution", last_error)
-            return solved, last_error, False
+        except NoSolutionError as exc:
+            logger.warning("%s: %s", attempt.name, exc)
+            solved = _heuristic_assignment(
+                week,
+                started,
+                "the search found no plan",
+                f"{attempt.name} no solution",
+                time_limit_failure=False,
+            )
+            return solved, False
         except ProvenInfeasibleError as exc:
-            last_error = exc
+            logger.warning("%s: %s", attempt.name, exc)
             if attempt.changeovers_may_use_breaks:
-                return None, exc, True
+                return None, True
             continue
         except InfeasibleError as exc:
-            # The assignment fit the capacity model but not the real calendar.
-            last_error = exc
+            logger.warning("%s: %s", attempt.name, exc)
             continue
         return (
             _Solved(assignment, stats, attempt.name, None, elapsed_seconds),
-            last_error,
             False,
         )
-    return None, last_error, False
+    return None, False
 
 
 def _heuristic_assignment(
     week: Week,
     started: float,
-    reason: str,
-    last_error: InfeasibleError | None,
+    fallback: str,
+    attempt_name: str,
+    *,
+    time_limit_failure: bool,
 ) -> _Solved:
-    """Pack the greedy assignment. If that also fails, the last CP-SAT refusal is the one the planner sees."""
+    """Pack the greedy assignment. If that also fails, return a plain refusal for the planner."""
     try:
         assignment = campaigns_when_search_fails(week)
         elapsed_seconds = time.perf_counter() - started
         place_campaigns(week, assignment)
-    except InfeasibleError:
-        if last_error is not None:
-            raise last_error from None
-        raise
-    return _Solved(assignment, None, "heuristic", reason, elapsed_seconds)
+    except InfeasibleError as exc:
+        logger.warning("%s: %s", attempt_name, exc)
+        message = NO_PLAN_TIME if time_limit_failure else NO_PLAN_CALENDAR
+        raise InfeasibleError(message, code="no_plan") from None
+    return _Solved(assignment, None, "heuristic", fallback, elapsed_seconds)
