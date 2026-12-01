@@ -24,7 +24,7 @@ npm ci
 npm run dev
 ```
 
-The dev server is at http://127.0.0.1:5173.
+The dev server is at http://localhost:5173.
 
 ```bash
 cd backend && uv run pytest -m "not slow"
