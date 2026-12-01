@@ -26,7 +26,7 @@ STAGE1_BUDGET_SHARE = 0.75
 MIN_SEARCH_SECONDS = 0.05
 
 type _Mode = Literal["changeover", "balance"]
-type _LineArcs = tuple[list[str], dict[tuple[int, int], Any]]
+type _LineArcs = tuple[list[str], dict[tuple[int, int], cp_model.IntVar]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,7 +61,7 @@ class _CircuitSpec:
 
     arcs: dict[str, _LineArcs]
     changeover_terms: list[Any]
-    line_load: dict[str, Any]
+    line_load: dict[str, cp_model.IntVar]
     changeover_upper: int
     busiest_upper: int
 
@@ -74,11 +74,11 @@ class _ModelVars:
     in `SolverStats`. The integers are taken from them with `solver.Value`.
     """
 
-    assign: dict[tuple[str, str], Any]
-    quantity: dict[tuple[str, str], Any]
+    assign: dict[tuple[str, str], cp_model.IntVar]
+    quantity: dict[tuple[str, str], cp_model.IntVar]
     arcs: dict[str, _LineArcs]
-    changeover_minutes: Any
-    split_count: Any
+    changeover_minutes: cp_model.IntVar
+    split_count: cp_model.IntVar
 
 
 def assign_products_to_lines(
@@ -108,9 +108,9 @@ def assign_products_to_lines(
     )
     solver, status = _search(model, stage1_limit)
     status_name = solver.StatusName(status)
-    if status_name == "INFEASIBLE":
+    if status == cp_model.INFEASIBLE:
         raise ProvenInfeasibleError("CP-SAT: model proven INFEASIBLE (capacity incl. changeovers)")
-    if status_name not in ("OPTIMAL", "FEASIBLE"):
+    if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         raise NoSolutionError(f"CP-SAT stage 1 found no solution ({status_name})")
 
     stage1_changeover_minutes = int(solver.Value(variables.changeover_minutes))
@@ -133,7 +133,7 @@ def assign_products_to_lines(
     _hint_stage2(stage2, stage2_vars, solver, variables)
     solver2, status2 = _search(stage2, stage2_limit)
     status2_name = solver2.StatusName(status2)
-    if status2_name in ("OPTIMAL", "FEASIBLE"):
+    if status2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         plan = _read_plan(solver2, stage2_vars)
 
     return plan, SolverStats(
@@ -167,7 +167,7 @@ def _campaign_floor(units_per_hour: int, demand: int, min_campaign_minutes: int)
     return min(demand, max(1, units_per_hour * min_campaign_minutes // 60))
 
 
-def _search(model: Any, time_limit_seconds: float) -> tuple[Any, int]:
+def _search(model: Any, time_limit_seconds: float) -> tuple[cp_model.CpSolver, cp_model.CpSolverStatus]:
     """One worker and a fixed seed, so the same model returns the same incumbent. The status may still be UNKNOWN."""
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = time_limit_seconds
@@ -223,15 +223,19 @@ def _add_production_vars(
     week: Week,
     *,
     min_campaign_minutes: int,
-) -> tuple[dict[tuple[str, str], Any], dict[tuple[str, str], Any], dict[tuple[str, str], Any]]:
+) -> tuple[
+    dict[tuple[str, str], cp_model.IntVar],
+    dict[tuple[str, str], cp_model.IntVar],
+    dict[tuple[str, str], cp_model.IntVar],
+]:
     """Assignment, quantity, and production minutes for every line that can make a product with demand.
 
     Minutes are the integer ceiling of quantity over the hourly rate. Quantities of one
     product across lines sum to its demand.
     """
-    assign: dict[tuple[str, str], Any] = {}
-    quantity: dict[tuple[str, str], Any] = {}
-    minutes: dict[tuple[str, str], Any] = {}
+    assign: dict[tuple[str, str], cp_model.IntVar] = {}
+    quantity: dict[tuple[str, str], cp_model.IntVar] = {}
+    minutes: dict[tuple[str, str], cp_model.IntVar] = {}
     for line in week.lines:
         for product, units_each_hour in line.units_per_hour.items():
             if week.demand_of(product) <= 0:
@@ -257,8 +261,8 @@ def _add_line_circuits(
     model: Any,
     week: Week,
     *,
-    assign: dict[tuple[str, str], Any],
-    minutes: dict[tuple[str, str], Any],
+    assign: dict[tuple[str, str], cp_model.IntVar],
+    minutes: dict[tuple[str, str], cp_model.IntVar],
     unused_working_time_fraction: float,
     changeovers_may_use_breaks: bool,
 ) -> _CircuitSpec:
@@ -270,7 +274,7 @@ def _add_line_circuits(
     """
     circuits: dict[str, _LineArcs] = {}
     changeover_terms: list[Any] = []
-    line_load: dict[str, Any] = {}
+    line_load: dict[str, cp_model.IntVar] = {}
     changeover_span = sum(window.minutes for window in week.changeover_windows)
     longest_changeover = _longest_changeover(week)
     changeover_upper = 0
@@ -312,8 +316,8 @@ def _line_circuit(
     week: Week,
     line: str,
     products: list[str],
-    assign: dict[tuple[str, str], Any],
-) -> tuple[dict[tuple[int, int], Any], list[Any]]:
+    assign: dict[tuple[str, str], cp_model.IntVar],
+) -> tuple[dict[tuple[int, int], cp_model.IntVar], list[Any]]:
     """Arcs for one line.
 
     Node 0 is the depot. Entering and leaving it is free, so the first product
@@ -322,7 +326,7 @@ def _line_circuit(
     which is what forbids an A-B-A run.
     """
     arcs: list[tuple[int, int, Any]] = []
-    chosen: dict[tuple[int, int], Any] = {}
+    chosen: dict[tuple[int, int], cp_model.IntVar] = {}
     changeovers: list[Any] = []
 
     line_is_used = model.NewBoolVar(f"line_used_{line}")
@@ -356,13 +360,13 @@ def _set_objective(
     model: Any,
     week: Week,
     *,
-    assign: dict[tuple[str, str], Any],
+    assign: dict[tuple[str, str], cp_model.IntVar],
     circuit: _CircuitSpec,
     changeover_weight: int,
     mode: _Mode,
     changeover_cap: int | None,
     split_cap: int | None,
-) -> tuple[Any, Any]:
+) -> tuple[cp_model.IntVar, cp_model.IntVar]:
     """Stage 1 minimizes changeover minutes, then splits. Stage 2 minimizes the busiest line under those frozen caps."""
     changeover_minutes = model.NewIntVar(0, circuit.changeover_upper, "changeover_minutes")
     model.Add(changeover_minutes == (sum(circuit.changeover_terms) if circuit.changeover_terms else 0))
@@ -382,7 +386,7 @@ def _set_objective(
     return changeover_minutes, split_count
 
 
-def _hint_stage2(stage2: Any, stage2_variables: _ModelVars, solver: Any, stage1: _ModelVars) -> None:
+def _hint_stage2(stage2: Any, stage2_variables: _ModelVars, solver: cp_model.CpSolver, stage1: _ModelVars) -> None:
     """Seed the balance pass with the stage 1 assignment, quantities, and chosen arcs.
 
     The balance pass then starts from a plan that is already feasible.
@@ -409,7 +413,7 @@ def _longest_changeover(week: Week) -> int:
     )
 
 
-def _read_plan(solver: Any, variables: _ModelVars) -> CampaignsByLine:
+def _read_plan(solver: cp_model.CpSolver, variables: _ModelVars) -> CampaignsByLine:
     """Campaigns in circuit order. The walk starts at the depot and stops when it returns there or repeats a node."""
     plan: CampaignsByLine = {}
     for line, (products, chosen_arcs) in variables.arcs.items():
