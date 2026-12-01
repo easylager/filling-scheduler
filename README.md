@@ -67,6 +67,8 @@ flowchart LR
 | A changeover enters a break only when production already ends there | Placement starts the changeover the minute the previous campaign ends. It does not idle the line to catch a later break. |
 | Scheduling runs forward from the start of the horizon | The input has no due dates. Each line starts at its first working minute. |
 
+The team confirmed these choices: a week is planned on its own, a changeover may start at once or wait for a break, and using all 13 lines is fine.
+
 ## Trade-offs and limits
 
 The search uses one worker and seed 1, so one OR-Tools build repeats the same assignment on one platform. On Linux x86 and macOS arm64 the solver can choose different optimal assignments with the same numbers. 60 products on 20 lines took 4.74 seconds, 80 on 25 took 4.96 seconds, and 100 on 30 took 6.56 seconds. Each of those runs proved the changeover total. Status was OPTIMAL, the balance pass stopped at FEASIBLE, and the gap was zero.
