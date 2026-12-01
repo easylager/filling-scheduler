@@ -83,6 +83,7 @@ Cancel interrupts the HTTP request, but the solve on the server keeps running un
 | Chosen | Rejected, and why |
 | --- | --- |
 | CP-SAT. It is exact and it proves the bound. | A greedy heuristic as the main solver. On the sample it costs 300 minutes against a proved 210. It stays as the fallback and the baseline. |
+| CP-SAT over exact enumeration. | Brute force over line assignments. Without splits the sample has about 1.2 * 10^11 assignments, before any order on a line. A dynamic program over lines and product subsets, with Held-Karp for the order on each line. It reaches 210 on the sample only without splits, and it grows with the number of products each line can make. CP-SAT covers splits and the campaign minimum in one model and proves the bound in under a second. |
 | A two-stage solve. Changeovers and splits come first, then balance under those caps. | One weighted objective. Weights let the goals trade against each other. |
 | The model excludes A-B-A with AddCircuit. | Catching A-B-A only in validation. |
 | An independent validator on every response, and on POST /api/validate. | Trusting the solver output. |
