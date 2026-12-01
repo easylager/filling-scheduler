@@ -63,8 +63,7 @@ flowchart LR
 | --- | --- |
 | No changeover before the first campaign | A changeover is a switch from one product to another. The file does not name a product already on the line. |
 | Sunday stays closed | The sample works Monday through Saturday. A gap longer than one day is not a window where a changeover may run. |
-| A campaign covers at least 30 minutes | A shorter piece is a legal split and a useless campaign. If that floor makes the week impossible, the search tries again with no floor. |
-| The 30-minute minimum is per campaign, not per piece | A campaign can start just before a shift ends and carry on after the gap. |
+| A campaign covers at least 30 minutes | A shorter piece is a legal split and a useless campaign. If that floor makes the week impossible, the search tries again with no floor. The minimum is per campaign, so a campaign can start just before a shift ends and carry on after the gap. |
 | A changeover enters a break only when production already ends there | Placement starts the changeover the minute the previous campaign ends. It does not idle the line to catch a later break. |
 | Scheduling runs forward from the start of the horizon | The input has no due dates. Each line starts at its first working minute. |
 
