@@ -64,6 +64,7 @@ flowchart LR
 | No changeover before the first campaign | A changeover is a switch from one product to another. The file does not name a product already on the line. |
 | Sunday stays closed | The sample works Monday through Saturday. A gap longer than one day is not a window where a changeover may run. |
 | A campaign covers at least 30 minutes | A shorter piece is a legal split and a useless campaign. If that floor makes the week impossible, the search tries again with no floor. |
+| The 30-minute minimum is per campaign, not per piece | A campaign can start just before a shift ends and carry on after the gap. |
 | A changeover enters a break only when production already ends there | Placement starts the changeover the minute the previous campaign ends. It does not idle the line to catch a later break. |
 | Scheduling runs forward from the start of the horizon | The input has no due dates. Each line starts at its first working minute. |
 
@@ -74,6 +75,9 @@ The team confirmed these choices: a week is planned on its own, a changeover may
 The search uses one worker and seed 1, so one OR-Tools build repeats the same assignment on one platform. On Linux x86 and macOS arm64 the solver can choose different optimal assignments with the same numbers. 60 products on 20 lines took 4.74 seconds, 80 on 25 took 4.96 seconds, and 100 on 30 took 6.56 seconds. Each of those runs proved the changeover total. Status was OPTIMAL, the balance pass stopped at FEASIBLE, and the gap was zero.
 
 Cancel interrupts the HTTP request, but the solve on the server keeps running until the 30 second limit. In production I would stop the solver with `StopSearch` when the client cancels. That call is not wired up, because the search sits in a worker thread and the browser abort never reaches it.
+
+- The capacity model lets changeovers sit in breaks; the packer never waits for one. A very tight calendar can therefore return `no_plan` even though the model found a plan.
+- The 1% and 3% margins are hand-picked. No generated week needed them.
 
 ## Decisions
 
