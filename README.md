@@ -106,7 +106,7 @@ I defined the model, the objectives, the assumptions, and the checks. I wrote it
 
 ## API
 
-`POST /api/schedule` takes the assignment file and returns `schedule` and `report`. `POST /api/validate` takes that file plus a schedule and returns `ok`, `errors`, and `metrics`. It checks the slots and does not search. The sample file is `examples/filling_only_20_product_assignment_input.json`. The response has 13 lines and 53 slots. Below is the first slot on L1, and the proof fields from that call.
+`POST /api/schedule` takes the assignment file and returns `schedule` and `report`. `POST /api/validate` takes that file plus a schedule and returns `ok`, `errors`, and `metrics`. It checks the slots and does not search. The sample file is `examples/filling_only_20_product_assignment_input.json`. The generated schedule for the sample is [`schedule.json`](schedule.json), in the format the assignment asks for. The response has 13 lines and 53 slots. Below is the first slot on L1, and the proof fields from that call.
 
 ```json
 {
