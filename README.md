@@ -47,6 +47,10 @@ CP-SAT chooses the line and the order of campaigns. It does not place them on th
 
 If the search finds no plan, a greedy heuristic assigns campaigns by the minutes still free on each line. On this sample that plan costs 300 changeover minutes and reports no lower bound, so the gap is null. The validator reads the finished slots without the solver's variables. A plan that fails that check is not returned.
 
+CP-SAT is tried with a ladder of capacity models until one plan packs onto the calendar. The first treats changeovers as working time. The second lets changeovers use breaks and gaps, and only it can prove a week impossible. The last two hold back 1% and then 3% of working time for when the packer has to step around a break. The 30 minute campaign floor is dropped only after the second model proves the week impossible with it.
+
+A campaign is cut at every break and shift end, so the 20 campaigns on the sample appear as 46 production slots. With 7 changeovers that gives the 53 in schedule.json.
+
 ```mermaid
 flowchart LR
   validate[Input validation] --> search[CP-SAT assignment and sequencing]
@@ -66,6 +70,10 @@ flowchart LR
 | A campaign covers at least 30 minutes | A shorter piece is a legal split and a useless campaign. If that floor makes the week impossible, the search tries again with no floor. The minimum is per campaign, so a campaign can start just before a shift ends and carry on after the gap. |
 | A changeover enters a break only when production already ends there | Placement starts the changeover the minute the previous campaign ends. It does not idle the line to catch a later break. |
 | Scheduling runs forward from the start of the horizon | The input has no due dates. Each line starts at its first working minute. |
+| A product is never revisited on a line | The model forbids it outright. It is a constraint, not a penalty. |
+| Input is strict | precisionMinutes must be 1 and unknown fields are rejected with 422. |
+| Quantities are whole units | A campaign takes the minutes needed for its units, rounded up. A slot produces the units for its minutes, rounded down. |
+| An infeasible week is refused, not approximated | The response is 422 with a code and a sentence for the planner. No partial plan is returned. |
 
 The team confirmed these choices: a week is planned on its own, a changeover may start at once or wait for a break, and using all 13 lines is fine.
 
@@ -83,13 +91,13 @@ Cancel interrupts the HTTP request, but the solve on the server keeps running un
 | Chosen | Rejected, and why |
 | --- | --- |
 | CP-SAT. It is exact and it proves the bound. | A greedy heuristic as the main solver. On the sample it costs 300 minutes against a proved 210. It stays as the fallback and the baseline. |
-| CP-SAT over exact enumeration. | Brute force over line assignments. Without splits the sample has about 1.2 * 10^11 assignments, before any order on a line. A dynamic program over lines and product subsets, with Held-Karp for the order on each line. It reaches 210 on the sample only without splits, and it grows with the number of products each line can make. CP-SAT covers splits and the campaign minimum in one model and proves the bound in under a second. |
+| CP-SAT over exact enumeration. | Brute force and a dynamic program with Held-Karp. See "Why not alternatives". CP-SAT covers splits and the campaign minimum in one model and proves the bound in under a second. |
 | A two-stage solve. Changeovers and splits come first, then balance under those caps. | One weighted objective. Weights let the goals trade against each other. |
 | The model excludes A-B-A with AddCircuit. | Catching A-B-A only in validation. |
 | An independent validator on every response, and on POST /api/validate. | Trusting the solver output. |
 | Time is stored as UTC minutes. The output is rendered in the input time zone. | Local times inside the solver. A daylight-saving change would stretch or shrink a shift. |
 | An in-memory LRU cache for identical inputs. On one platform the solve is deterministic, so a cached plan is the plan a new solve would return. | Redis. There is one process, and nothing to share. |
-| At most MAX_CONCURRENT_SOLVES solves at once. Further requests get 503. the CP-SAT search itself releases the GIL, so the searches run on separate cores while model building and packing stay in Python. | Unbounded threads. Every request slows down with the others. A task queue such as Celery. It is overkill when a solve takes under a second, or a few seconds. |
+| At most MAX_CONCURRENT_SOLVES solves at once, 2 by default. Further requests get 503 with Retry-After. The CP-SAT search itself releases the GIL, so the searches run on separate cores while model building and packing stay in Python. | Unbounded threads, where every request slows down with the others. A task queue such as Celery, which is more than a solve of a few seconds needs. |
 | A request-response API. The input is the body. | A database, a job queue, and polling. There is no state to keep between requests. |
 | A hand-drawn Gantt in CSS. | A chart library. It would add weight for a dozen bars. |
 | One plain log line per solve. | Request ids and JSON logs. Those are useful when many services share a log collector. |
@@ -121,6 +129,10 @@ I wrote the code in Cursor with AI models doing the implementation. For each par
 | Composer 2.5, Grok 4.7 low | Smaller changes and follow-up fixes |
 | Gemini 4 Neon | UI design and architecture review |
 | Grok Bot | Test runs, checks of the results, and a critical review of the local spec |
+
+## Frontend
+
+React and Vite with TypeScript. Nginx serves the build and proxies /api to the backend. The API types in src/api/types.ts are generated from the backend OpenAPI schema with `npm run gen:api`, so the page and the API cannot drift apart unnoticed. The Gantt has Day, Active span, and Full week views, and times are shown in the file's time zone.
 
 ## If this went to production
 
